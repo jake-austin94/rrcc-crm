@@ -4,6 +4,15 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # NEXT_PUBLIC_ vars are intentionally embedded in client bundles — safe to skip
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SUPABASE_URL"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Mark opentelemetry as external so the Edge Functions bundler doesn't choke on it
+[functions."___netlify-edge-handler-src-middleware"]
+  external_node_modules = ["@opentelemetry/api"]
