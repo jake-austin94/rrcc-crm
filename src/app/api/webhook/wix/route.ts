@@ -1,0 +1,76 @@
+/**
+ * Wix Webhook Endpoint
+ * ────────────────────
+ * Set this URL in Wix: Automations → Create Automation → Webhook
+ * URL: https://your-site.netlify.app/api/webhook/wix
+ *
+ * Wix sends a POST with JSON body when your contact form is submitted.
+ * We create a new lead in Supabase.
+ *
+ * Security: We verify a shared secret header. In Wix Automation, add a
+ * custom header:  x-rrc-secret: <your WIX_WEBHOOK_SECRET value>
+ */
+
+import { createClient } from '@supabase/supabase-js'
+import { NextRequest, NextResponse } from 'next/server'
+
+// Use the service-role key here so we can write without an auth session.
+// Add SUPABASE_SERVICE_ROLE_KEY to your Netlify env vars.
+function getServiceClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
+}
+
+export async function POST(request: NextRequest) {
+  // Verify secret
+  const secret = request.headers.get('x-rrc-secret')
+  if (secret !== process.env.WIX_WEBHOOK_SECRET) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  let body: Record<string, unknown>
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  // Wix form field mapping — adjust field names to match your actual Wix form fields
+  // These are the common Wix field names; check your Wix form settings to confirm.
+  const name    = (body.name    ?? body.fullName    ?? body.contactName ?? '') as string
+  const email   = (body.email   ?? body.emailAddress ?? '') as string
+  const phone   = (body.phone   ?? body.phoneNumber  ?? '') as string
+  const address = (body.address ?? body.streetAddress ?? '') as string
+  const message = (body.message ?? body.subject ?? body.info ?? '') as string
+
+  // Job type — Wix may send this as a checkbox/select field
+  const jobType = (body.jobType ?? body.services ?? body.service ?? '') as string
+
+  if (!name && !email && !phone) {
+    return NextResponse.json({ error: 'No contact information provided' }, { status: 400 })
+  }
+
+  const supabase = getServiceClient()
+
+  const { data, error } = await supabase.from('leads').insert({
+    name:           name.trim(),
+    email:          email.trim() || null,
+    phone:          phone.trim() || null,
+    address:        address.trim() || null,
+    job_type:       jobType.trim() || null,
+    notes:          message.trim() || null,
+    progress:       'New Enquiry',
+    contact_method: 'Wix Form',
+    source:         'wix_form',
+  }).select('id').single()
+
+  if (error) {
+    console.error('Supabase error:', error)
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  console.log(`New lead created from Wix form: ${name} (${data.id})`)
+  return NextResponse.json({ success: true, lead_id: data.id }, { status: 201 })
+}

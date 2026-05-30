@@ -1,0 +1,69 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background-color: #f8f9fc;
+    color: #1a1a2e;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium
+           transition-all duration-150 cursor-pointer border-0 no-underline;
+  }
+  .btn-primary {
+    @apply bg-teal text-white hover:bg-teal-dark;
+  }
+  .btn-outline {
+    @apply bg-white text-brand-dark border border-brand-border hover:bg-brand-light;
+  }
+  .btn-danger {
+    @apply bg-white text-red-600 border border-red-300 hover:bg-red-50;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs rounded-lg;
+  }
+  .btn-lg {
+    @apply px-6 py-3.5 text-base font-semibold rounded-xl;
+  }
+
+  .card {
+    @apply bg-white rounded-2xl border border-brand-border overflow-hidden;
+  }
+  .card-header {
+    @apply px-4 py-3 text-sm font-semibold border-b border-brand-border
+           flex items-center justify-between;
+  }
+
+  .list-row {
+    @apply flex items-center px-4 py-3.5 border-b border-brand-border last:border-b-0
+           no-underline text-brand-dark hover:bg-brand-light transition-colors duration-100;
+  }
+
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold;
+  }
+
+  .field {
+    @apply mb-4;
+  }
+  .field label {
+    @apply block text-xs font-medium text-brand-mid mb-1.5;
+  }
+  .field input,
+  .field select,
+  .field textarea {
+    @apply w-full px-3.5 py-2.5 border border-brand-border rounded-xl text-sm
+           font-sans text-brand-dark bg-white appearance-none
+           focus:outline-none focus:border-teal focus:ring-2 focus:ring-teal/10
+           transition-colors duration-200;
+  }
+  .field textarea {
+    @apply resize-y min-h-[70px] leading-relaxed;
+  }
+}
