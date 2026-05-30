@@ -1,7 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Required for Netlify deployment
-  output: 'standalone',
+  // Do NOT set output: 'standalone' — it conflicts with @netlify/plugin-nextjs
 }
 
 module.exports = nextConfig
