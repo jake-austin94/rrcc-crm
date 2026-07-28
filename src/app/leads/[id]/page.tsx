@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { PROGRESS_COLORS, type Progress } from '@/types'
 import ProgressUpdater from '@/components/ProgressUpdater'
 import DeleteLeadButton from '@/components/DeleteLeadButton'
+import QuickQuoteForm from '@/components/QuickQuoteForm'
 
 export default async function LeadDetailPage({ params }: { params: { id: string } }) {
   const supabase = await createServerSupabaseClient()
 
   const [{ data: lead }, { data: quotes }, { data: invoices }, { data: followUps }] = await Promise.all([
     supabase.from('leads').select('*').eq('id', params.id).single(),
-    supabase.from('quotes').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
+    supabase.from('quotes').select('*, quote_items(unit_price, quantity)').eq('lead_id', params.id).order('created_at', { ascending: false }),
     supabase.from('invoices').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
     supabase.from('follow_ups').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
   ])
@@ -103,29 +104,39 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
       <div className="card mb-4">
         <div className="card-header">
           <span>Quotes</span>
-          <Link href={`/quotes/new?lead_id=${lead.id}`} className="btn btn-primary btn-sm">+ Quote</Link>
+          <div className="flex gap-2 items-center">
+            <Link href={`/quotes/new?lead_id=${lead.id}`} className="btn btn-outline btn-sm text-xs">Full generator</Link>
+            <QuickQuoteForm leadId={lead.id} />
+          </div>
         </div>
         {quotes && quotes.length > 0 ? (
-          quotes.map(q => (
-            <Link key={q.id} href={`/quotes/${q.id}`} className="list-row">
-              <div className="flex-1">
-                <span className="font-medium text-sm">{q.quote_number}</span>
-                <span className="text-xs text-brand-mid ml-2">
-                  {new Date(q.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </span>
-              </div>
-              <span className={`badge ${
-                q.status === 'accepted' ? 'bg-green-100 text-green-800' :
-                q.status === 'sent'     ? 'bg-blue-100 text-blue-800' :
-                q.status === 'declined' ? 'bg-red-100 text-red-800' :
-                'bg-gray-100 text-gray-600'
-              }`}>{q.status}</span>
-            </Link>
-          ))
+          quotes.map(q => {
+            const total = (q.quote_items as { unit_price: number; quantity: number }[] ?? [])
+              .reduce((sum: number, item: { unit_price: number; quantity: number }) => sum + item.unit_price * item.quantity, 0)
+            return (
+              <Link key={q.id} href={`/quotes/${q.id}`} className="list-row">
+                <div className="flex-1">
+                  <span className="font-medium text-sm">{q.quote_number}</span>
+                  <span className="text-xs text-brand-mid ml-2">
+                    {new Date(q.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                  {total > 0 && (
+                    <span className="text-xs text-brand-mid ml-2">
+                      £{total.toLocaleString('en-GB', { minimumFractionDigits: 2 })}
+                    </span>
+                  )}
+                </div>
+                <span className={`badge ${
+                  q.status === 'accepted' ? 'bg-green-100 text-green-800' :
+                  q.status === 'sent'     ? 'bg-blue-100 text-blue-800' :
+                  q.status === 'declined' ? 'bg-red-100 text-red-800' :
+                  'bg-gray-100 text-gray-600'
+                }`}>{q.status}</span>
+              </Link>
+            )
+          })
         ) : (
-          <div className="p-5 text-center text-sm text-brand-mid">
-            No quotes yet. <Link href={`/quotes/new?lead_id=${lead.id}`} className="text-teal">Create one.</Link>
-          </div>
+          <div className="p-5 text-center text-sm text-brand-mid">No quotes yet.</div>
         )}
       </div>
 

@@ -67,9 +67,24 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { l
         <p className="text-xs text-brand-mid mb-4">After downloading the PDF, save a record here so you can track it.</p>
         <form action="/api/quotes/create" method="POST">
           <input type="hidden" name="lead_id" value={searchParams.lead_id ?? ''} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="field">
+              <label>Quote Reference</label>
+              <input name="quote_number" defaultValue={quoteRef} className="font-mono" />
+            </div>
+            <div className="field">
+              <label>Price (£)</label>
+              <input name="price" type="number" step="0.01" min="0" placeholder="0.00" />
+            </div>
+          </div>
           <div className="field">
-            <label>Quote Reference</label>
-            <input name="quote_number" defaultValue={quoteRef} className="font-mono" />
+            <label>Status</label>
+            <select name="status" defaultValue="sent">
+              <option value="draft">Draft</option>
+              <option value="sent">Sent</option>
+              <option value="accepted">Accepted</option>
+              <option value="declined">Declined</option>
+            </select>
           </div>
           <div className="field">
             <label>Notes (optional)</label>
