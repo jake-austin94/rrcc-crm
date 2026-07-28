@@ -1,10 +1,13 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 
 // Called by the standalone quote-generator.html when a quote is previewed.
-// No user auth required — the generator is intentionally public.
+// Uses the service role key to bypass RLS — no user session available.
 export async function POST(request: NextRequest) {
-  const supabase = await createServerSupabaseClient()
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
 
   let body: {
     customerName: string
