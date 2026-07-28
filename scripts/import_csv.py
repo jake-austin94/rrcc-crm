@@ -189,7 +189,7 @@ def main():
                 "date_paid":      date_paid if paid else None,
             }
 
-            inv_res = supabase.table("invoices").insert(inv_payload).execute()
+            inv_res = supabase.table("invoices").upsert(inv_payload, on_conflict="invoice_number").execute()
             if inv_res.data:
                 invoices_ok += 1
             else:
