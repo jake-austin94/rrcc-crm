@@ -24,18 +24,19 @@ function getServiceClient() {
 }
 
 export async function POST(request: NextRequest) {
-  // Verify secret — accepted as header OR query param (?secret=...)
-  const secret = request.headers.get('x-rrc-secret')
-    ?? request.nextUrl.searchParams.get('secret')
-  if (secret !== process.env.WIX_WEBHOOK_SECRET) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
   let body: Record<string, unknown>
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  // Verify secret — accepted as header, query param, or body field
+  const secret = request.headers.get('x-rrc-secret')
+    ?? request.nextUrl.searchParams.get('secret')
+    ?? (body.secret as string | undefined)
+  if (secret !== process.env.WIX_WEBHOOK_SECRET) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   // Wix form field mapping — handles split first/last name and Wix field labels
