@@ -24,8 +24,9 @@ function getServiceClient() {
 }
 
 export async function POST(request: NextRequest) {
-  // Verify secret
+  // Verify secret — accepted as header OR query param (?secret=...)
   const secret = request.headers.get('x-rrc-secret')
+    ?? request.nextUrl.searchParams.get('secret')
   if (secret !== process.env.WIX_WEBHOOK_SECRET) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
