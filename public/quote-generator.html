@@ -633,6 +633,7 @@ function generateQuote() {
 
   renderQuotePaper();
   showTab('preview');
+  syncToCRM(quoteData);
 
   // Pre-fill email fields
   document.getElementById('send-to-email').value = quoteData.customerEmail;
@@ -812,6 +813,29 @@ function downloadPDF() {
 }
 
 // ── TOAST ──
+async function syncToCRM(data) {
+  try {
+    const res = await fetch('/api/quotes/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName:  data.customerName,
+        customerEmail: data.customerEmail,
+        addr1:         data.addr1,
+        addr2:         data.addr2,
+        postcode:      data.postcode,
+        ref:           data.ref,
+        items:         data.items,
+      })
+    });
+    if (res.ok) {
+      showToast('Saved to CRM ✓');
+    }
+  } catch (e) {
+    // silent — CRM sync is best-effort
+  }
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
