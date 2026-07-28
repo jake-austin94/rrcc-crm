@@ -2,7 +2,7 @@
  * Wix Webhook Endpoint
  * ────────────────────
  * Set this URL in Wix: Automations → Create Automation → Webhook
- * URL: https://your-site.netlify.app/api/webhook/wix
+ * URL: https://rrcc-crm.netlify.app/api/webhook/wix
  *
  * Wix sends a POST with JSON body when your contact form is submitted.
  * We create a new lead in Supabase.
