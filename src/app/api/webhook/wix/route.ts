@@ -37,16 +37,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  // Wix form field mapping — adjust field names to match your actual Wix form fields
-  // These are the common Wix field names; check your Wix form settings to confirm.
-  const name    = (body.name    ?? body.fullName    ?? body.contactName ?? '') as string
-  const email   = (body.email   ?? body.emailAddress ?? '') as string
-  const phone   = (body.phone   ?? body.phoneNumber  ?? '') as string
-  const address = (body.address ?? body.streetAddress ?? '') as string
-  const message = (body.message ?? body.subject ?? body.info ?? '') as string
+  // Wix form field mapping — handles split first/last name and Wix field labels
+  const firstName = (body['first-name'] ?? body['First name'] ?? body.firstName ?? '') as string
+  const lastName  = (body['last-name']  ?? body['Last name']  ?? body.lastName  ?? '') as string
+  const fullName  = (body.name ?? body.fullName ?? body.contactName ?? '') as string
+  const name      = fullName.trim() || [firstName, lastName].filter(Boolean).join(' ').trim()
 
-  // Job type — Wix may send this as a checkbox/select field
-  const jobType = (body.jobType ?? body.services ?? body.service ?? '') as string
+  const email   = (body.email   ?? body['Email']         ?? body.emailAddress ?? '') as string
+  const phone   = (body.phone   ?? body['Phone']         ?? body.phoneNumber  ?? '') as string
+  const address = (body['House Name/No.'] ?? body.address ?? body.streetAddress ?? '') as string
+  const postcode = (body['Postcode'] ?? body.postcode ?? '') as string
+  const message = (body['Write a message'] ?? body.message ?? body.subject ?? body.info ?? '') as string
+  const jobType = (body['Choose an option'] ?? body.jobType ?? body.services ?? body.service ?? '') as string
 
   if (!name && !email && !phone) {
     return NextResponse.json({ error: 'No contact information provided' }, { status: 400 })
@@ -59,6 +61,7 @@ export async function POST(request: NextRequest) {
     email:          email.trim() || null,
     phone:          phone.trim() || null,
     address:        address.trim() || null,
+    postcode:       postcode.trim() || null,
     job_type:       jobType.trim() || null,
     notes:          message.trim() || null,
     progress:       'New Enquiry',
