@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { PROGRESS_COLORS, type Progress } from '@/types'
 import ProgressUpdater from '@/components/ProgressUpdater'
+import DeleteLeadButton from '@/components/DeleteLeadButton'
 
 export default async function LeadDetailPage({ params }: { params: { id: string } }) {
   const supabase = await createServerSupabaseClient()
@@ -29,6 +30,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
           {lead.town && <p className="text-sm text-brand-mid">{[lead.address, lead.town, lead.postcode].filter(Boolean).join(', ')}</p>}
         </div>
         <Link href={`/leads/${lead.id}/edit`} className="btn btn-outline btn-sm">Edit</Link>
+        <DeleteLeadButton leadId={lead.id} />
       </div>
 
       {/* Progress badge + quick updater */}
