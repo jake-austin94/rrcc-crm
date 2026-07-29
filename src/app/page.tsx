@@ -1,40 +1,165 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 import { PROGRESS_COLORS, type Progress } from '@/types'
+import RevenueChart, { type ChartDataPoint } from '@/components/RevenueChart'
+import PeriodSelect from '@/components/PeriodSelect'
 
-export default async function Dashboard() {
+type Period = 'tax-year' | 'this-month' | '3-months' | '6-months' | 'ytd' | 'all-time'
+
+function getDateRange(period: Period): { start: string | null; granularity: 'day' | 'month' } {
+  const now = new Date()
+  const todayStr = now.toISOString().split('T')[0]
+
+  switch (period) {
+    case 'this-month':
+      return {
+        start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0],
+        granularity: 'day',
+      }
+    case '3-months': {
+      const d = new Date(now); d.setMonth(d.getMonth() - 3)
+      return { start: d.toISOString().split('T')[0], granularity: 'month' }
+    }
+    case '6-months': {
+      const d = new Date(now); d.setMonth(d.getMonth() - 6)
+      return { start: d.toISOString().split('T')[0], granularity: 'month' }
+    }
+    case 'ytd':
+      return { start: `${now.getFullYear()}-01-01`, granularity: 'month' }
+    case 'all-time':
+      return { start: null, granularity: 'month' }
+    case 'tax-year':
+    default: {
+      const isBefore6April = now.getMonth() < 3 || (now.getMonth() === 3 && now.getDate() < 6)
+      const taxYear = isBefore6April ? now.getFullYear() - 1 : now.getFullYear()
+      return { start: `${taxYear}-04-06`, granularity: 'month' }
+    }
+  }
+}
+
+type InvoiceRow = { date_paid: string | null; total_paid: number | null; price: number; tip: number }
+
+function buildChartData(rows: InvoiceRow[], start: string | null, granularity: 'day' | 'month'): ChartDataPoint[] {
+  const now = new Date()
+
+  if (granularity === 'day') {
+    // Daily buckets for the current month
+    const daysToShow = now.getDate()
+    const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const buckets = Array.from({ length: daysToShow }, (_, i) => ({
+      label: String(i + 1),
+      revenue: 0,
+      key: `${yearMonth}-${String(i + 1).padStart(2, '0')}`,
+    }))
+    for (const row of rows) {
+      if (!row.date_paid) continue
+      const b = buckets.find(bk => bk.key === row.date_paid!.slice(0, 10))
+      if (b) b.revenue += Number(row.total_paid ?? (Number(row.price) + Number(row.tip)))
+    }
+    return buckets
+  }
+
+  // Monthly buckets
+  const startDate: Date = start
+    ? (() => { const d = new Date(start); return new Date(d.getFullYear(), d.getMonth(), 1) })()
+    : (() => {
+        const withDates = rows.filter(r => r.date_paid)
+        if (!withDates.length) return new Date(now.getFullYear(), now.getMonth(), 1)
+        const earliest = Math.min(...withDates.map(r => new Date(r.date_paid!).getTime()))
+        const d = new Date(earliest)
+        return new Date(d.getFullYear(), d.getMonth(), 1)
+      })()
+
+  const endDate = new Date(now.getFullYear(), now.getMonth(), 1)
+  const buckets: (ChartDataPoint & { key: string })[] = []
+  const cur = new Date(startDate)
+  while (cur <= endDate) {
+    buckets.push({
+      label: cur.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }),
+      revenue: 0,
+      key: `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`,
+    })
+    cur.setMonth(cur.getMonth() + 1)
+  }
+  for (const row of rows) {
+    if (!row.date_paid) continue
+    const key = row.date_paid.slice(0, 7)
+    const b = buckets.find(bk => bk.key === key)
+    if (b) b.revenue += Number(row.total_paid ?? (Number(row.price) + Number(row.tip)))
+  }
+  return buckets
+}
+
+export default async function Dashboard({ searchParams }: { searchParams: { period?: string } }) {
+  const period = (searchParams.period ?? 'tax-year') as Period
+  const { start, granularity } = getDateRange(period)
+
   const supabase = await createServerSupabaseClient()
 
-  // Fetch stats in parallel
+  // Build period-filtered queries
+  let leadsQ = supabase.from('leads').select('*', { count: 'exact', head: true })
+  if (start) leadsQ = leadsQ.gte('created_at', start)
+
+  let quotesQ = supabase.from('quotes').select('*', { count: 'exact', head: true }).eq('status', 'sent')
+  if (start) quotesQ = quotesQ.gte('created_at', start)
+
+  // Jobs done = paid invoices in period (date_paid is more reliable than lead updated_at)
+  let jobsQ = supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'paid')
+  if (start) jobsQ = jobsQ.gte('date_paid', start)
+
+  let revenueQ = supabase.from('invoices').select('price, tip, total_paid').eq('status', 'paid')
+  if (start) revenueQ = revenueQ.gte('date_paid', start)
+
+  let chartQ = supabase
+    .from('invoices')
+    .select('total_paid, price, tip, date_paid')
+    .eq('status', 'paid')
+    .not('date_paid', 'is', null)
+  if (start) chartQ = chartQ.gte('date_paid', start)
+
   const [
     { count: totalLeads },
-    { count: totalQuotes },
     { count: sentQuotes },
     { count: paidJobs },
+    { data: revenueRows },
     { data: recentLeads },
     { data: pipeline },
-    { data: revenueRows },
+    { data: chartRows },
   ] = await Promise.all([
-    supabase.from('leads').select('*', { count: 'exact', head: true }),
-    supabase.from('quotes').select('*', { count: 'exact', head: true }),
-    supabase.from('quotes').select('*', { count: 'exact', head: true }).eq('status', 'sent'),
-    supabase.from('leads').select('*', { count: 'exact', head: true }).eq('progress', 'Paid'),
+    leadsQ,
+    quotesQ,
+    jobsQ,
+    revenueQ,
     supabase.from('leads').select('id,name,town,progress,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('pipeline_summary').select('progress,total'),
-    supabase.from('invoices').select('price,tip').eq('status', 'paid'),
+    chartQ,
   ])
 
-  const revenue = (revenueRows || []).reduce((sum, r) => sum + Number(r.price) + Number(r.tip), 0)
+  const revenue = (revenueRows ?? []).reduce(
+    (sum, r) => sum + Number(r.total_paid ?? (Number(r.price) + Number(r.tip))),
+    0
+  )
+  const chartData = buildChartData(chartRows ?? [], start, granularity)
 
   const statCards = [
-    { label: 'Total Leads', value: totalLeads ?? 0, href: '/leads', color: 'text-teal' },
-    { label: 'Quotes Sent', value: sentQuotes ?? 0, href: '/quotes?status=sent', color: 'text-orange-500' },
-    { label: 'Jobs Done', value: paidJobs ?? 0, href: '/leads?progress=Paid', color: 'text-green-600' },
-    { label: 'Revenue', value: `£${revenue.toLocaleString('en-GB', { minimumFractionDigits: 0 })}`, href: '/invoices', color: 'text-purple-600' },
+    { label: 'Leads',       value: totalLeads ?? 0,  href: '/leads',              color: 'text-teal' },
+    { label: 'Quotes Sent', value: sentQuotes ?? 0,  href: '/quotes?status=sent', color: 'text-orange-500' },
+    { label: 'Jobs Done',   value: paidJobs ?? 0,    href: '/invoices?status=paid', color: 'text-green-600' },
+    { label: 'Revenue',
+      value: `£${revenue.toLocaleString('en-GB', { minimumFractionDigits: 0 })}`,
+      href: '/invoices',
+      color: 'text-purple-600',
+    },
   ]
 
   return (
     <>
+      {/* Period filter header */}
+      <div className="flex items-center justify-between mb-4">
+        <span className="text-sm font-semibold text-brand-mid">Overview</span>
+        <PeriodSelect current={period} />
+      </div>
+
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 mb-5">
         {statCards.map(s => (
@@ -44,6 +169,14 @@ export default async function Dashboard() {
             <div className="text-xs text-brand-mid">{s.label}</div>
           </Link>
         ))}
+      </div>
+
+      {/* Revenue chart */}
+      <div className="card mb-5">
+        <div className="card-header">Revenue</div>
+        <div className="px-2 pt-4 pb-2">
+          <RevenueChart data={chartData} />
+        </div>
       </div>
 
       {/* Pipeline summary */}
@@ -84,11 +217,9 @@ export default async function Dashboard() {
             No leads yet. <Link href="/leads/new" className="text-teal">Add your first one.</Link>
           </div>
         )}
-        {(totalLeads ?? 0) > 8 && (
-          <Link href="/leads" className="block text-center text-xs text-teal py-3 border-t border-brand-border">
-            View all {totalLeads} leads →
-          </Link>
-        )}
+        <Link href="/leads" className="block text-center text-xs text-teal py-3 border-t border-brand-border">
+          View all leads →
+        </Link>
       </div>
 
       {/* Quick actions */}
