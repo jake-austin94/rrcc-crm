@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import InvoiceStatusUpdater from '@/components/InvoiceStatusUpdater'
 import DatePaidEditor from '@/components/DatePaidEditor'
+import InvoicePriceEditor from '@/components/InvoicePriceEditor'
 
 export default async function InvoiceDetailPage({ params }: { params: { id: string } }) {
   const supabase = await createServerSupabaseClient()
@@ -64,16 +65,10 @@ export default async function InvoiceDetailPage({ params }: { params: { id: stri
               <span className="font-medium">{quote.quote_number}</span>
             </div>
           )}
-          <div className="flex justify-between text-sm">
+          <div className="flex justify-between text-sm items-start">
             <span className="text-brand-mid">Price</span>
-            <span className="font-medium">£{Number(inv.price).toLocaleString('en-GB', { minimumFractionDigits: 2 })}</span>
+            <InvoicePriceEditor invoiceId={inv.id} price={Number(inv.price)} tip={Number(inv.tip)} />
           </div>
-          {Number(inv.tip) > 0 && (
-            <div className="flex justify-between text-sm">
-              <span className="text-brand-mid">Tip 🙏</span>
-              <span className="font-medium text-green-600">+£{Number(inv.tip).toLocaleString('en-GB', { minimumFractionDigits: 2 })}</span>
-            </div>
-          )}
           <div className="flex justify-between text-sm font-semibold border-t border-brand-border pt-3">
             <span>Total</span>
             <span className="text-base">£{Number(inv.total_paid ?? (Number(inv.price) + Number(inv.tip))).toLocaleString('en-GB', { minimumFractionDigits: 2 })}</span>
