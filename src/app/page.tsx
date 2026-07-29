@@ -192,7 +192,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
         <div className="card mb-5">
           <div className="card-header">Paid Jobs</div>
           {(chartRows ?? []).map((inv, i) => {
-            const lead = inv.leads as { id: string; name: string; town: string | null } | null
+            const lead = inv.leads as any
             const amount = Number(inv.total_paid ?? (Number(inv.price) + Number(inv.tip)))
             const date = inv.date_paid
               ? new Date(inv.date_paid).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
