@@ -2,6 +2,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import InvoiceStatusUpdater from '@/components/InvoiceStatusUpdater'
+import DatePaidEditor from '@/components/DatePaidEditor'
 
 export default async function InvoiceDetailPage({ params }: { params: { id: string } }) {
   const supabase = await createServerSupabaseClient()
@@ -83,10 +84,10 @@ export default async function InvoiceDetailPage({ params }: { params: { id: stri
               <span>{inv.payment_method}</span>
             </div>
           )}
-          {inv.date_paid && (
-            <div className="flex justify-between text-sm">
+          {inv.status === 'paid' && (
+            <div className="flex justify-between text-sm items-center">
               <span className="text-brand-mid">Paid on</span>
-              <span>{new Date(inv.date_paid).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              <DatePaidEditor invoiceId={inv.id} datePaid={inv.date_paid} />
             </div>
           )}
         </div>
