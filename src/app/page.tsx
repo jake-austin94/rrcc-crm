@@ -37,7 +37,14 @@ function getDateRange(period: Period): { start: string | null; granularity: 'day
   }
 }
 
-type InvoiceRow = { date_paid: string | null; total_paid: number | null; price: number; tip: number }
+type InvoiceRow = {
+  date_paid: string | null
+  total_paid: number | null
+  price: number
+  tip: number
+  invoice_number?: string
+  leads?: { id: string; name: string; town: string | null } | null
+}
 
 function buildChartData(rows: InvoiceRow[], start: string | null, granularity: 'day' | 'month'): ChartDataPoint[] {
   const now = new Date()
@@ -112,9 +119,10 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
 
   let chartQ = supabase
     .from('invoices')
-    .select('total_paid, price, tip, date_paid')
+    .select('total_paid, price, tip, date_paid, invoice_number, leads(id, name, town)')
     .eq('status', 'paid')
     .not('date_paid', 'is', null)
+    .order('date_paid', { ascending: false })
   if (start) chartQ = chartQ.gte('date_paid', start)
 
   const [
@@ -178,6 +186,40 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
           <RevenueChart data={chartData} />
         </div>
       </div>
+
+      {/* Paid jobs list */}
+      {(chartRows ?? []).length > 0 && (
+        <div className="card mb-5">
+          <div className="card-header">Paid Jobs</div>
+          {(chartRows ?? []).map((inv, i) => {
+            const lead = inv.leads as { id: string; name: string; town: string | null } | null
+            const amount = Number(inv.total_paid ?? (Number(inv.price) + Number(inv.tip)))
+            const date = inv.date_paid
+              ? new Date(inv.date_paid).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+              : ''
+            return (
+              <div key={i} className="list-row">
+                <div className="flex-1 min-w-0">
+                  <span className="font-medium text-sm">
+                    {lead ? (
+                      <Link href={`/leads/${lead.id}`} className="hover:text-teal transition-colors">
+                        {lead.name}
+                      </Link>
+                    ) : '—'}
+                  </span>
+                  {lead?.town && <span className="text-brand-mid text-xs ml-2">{lead.town}</span>}
+                </div>
+                <div className="flex flex-col items-end ml-3 flex-shrink-0">
+                  <span className="text-sm font-semibold text-green-600">
+                    £{amount.toLocaleString('en-GB', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-[11px] text-brand-mid">{date}</span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Pipeline summary */}
       {pipeline && pipeline.length > 0 && (
