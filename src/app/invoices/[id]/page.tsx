@@ -38,7 +38,7 @@ export default async function InvoiceDetailPage({ params }: { params: { id: stri
         <div className="flex items-center justify-between mb-3">
           <span className={`badge px-3 py-1 ${STATUS_COLORS[inv.status]}`}>{inv.status}</span>
           <span className="text-xs text-brand-mid">
-            {new Date(inv.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+            Created {new Date(inv.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
           </span>
         </div>
         <InvoiceStatusUpdater invoiceId={inv.id} current={inv.status} />
