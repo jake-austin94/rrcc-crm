@@ -43,7 +43,7 @@ type InvoiceRow = {
   price: number
   tip: number
   invoice_number?: string
-  leads?: { id: string; name: string; town: string | null } | null
+  leads?: any
 }
 
 function buildChartData(rows: InvoiceRow[], start: string | null, granularity: 'day' | 'month'): ChartDataPoint[] {
