@@ -50,6 +50,7 @@ export default function Nav() {
           {navLink('/quotes', '📄', 'Quotes')}
           {navLink('/invoices', '💷', 'Invoices')}
           {navLink('/follow-ups', '📬', 'Follow-ups')}
+          {navLink('/analytics', '📊', 'Analytics')}
         </div>
 
         {/* Actions */}
