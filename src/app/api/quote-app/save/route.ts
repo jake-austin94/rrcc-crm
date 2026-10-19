@@ -51,8 +51,9 @@ function parseDate(ddmmyy: string): string | null {
   return null
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function findOrCreateLead(
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   data: {
     customerName: string
     addr1?: string
@@ -106,7 +107,8 @@ async function findOrCreateLead(
 
 // ── Quote save ─────────────────────────────────────────────────────────────
 
-async function saveQuote(supabase: ReturnType<typeof createClient>, data: Record<string, unknown>) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function saveQuote(supabase: any, data: Record<string, unknown>) {
   try {
     const lead = await findOrCreateLead(supabase, data as Parameters<typeof findOrCreateLead>[1], 'Quoted')
 
@@ -172,7 +174,8 @@ async function saveQuote(supabase: ReturnType<typeof createClient>, data: Record
 
 // ── Invoice save ────────────────────────────────────────────────────────────
 
-async function saveInvoice(supabase: ReturnType<typeof createClient>, data: Record<string, unknown>) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function saveInvoice(supabase: any, data: Record<string, unknown>) {
   try {
     const lead = await findOrCreateLead(supabase, data as Parameters<typeof findOrCreateLead>[1], 'Invoiced')
 
