@@ -1,8 +1,21 @@
 'use client'
 import { useState } from 'react'
+import { useFormState, useFormStatus } from 'react-dom'
+import { signInWithPassword } from './actions'
 import { createClient } from '@/lib/supabase'
 
+function PasswordSubmit() {
+  const { pending } = useFormStatus()
+  return (
+    <button type="submit" disabled={pending} className="btn btn-primary btn-lg w-full justify-center">
+      {pending ? 'Signing in…' : 'Sign in'}
+    </button>
+  )
+}
+
 export default function LoginPage() {
+  const [useLink, setUseLink] = useState(false)
+  const [state, passwordAction] = useFormState(signInWithPassword, { error: '' })
   const [email, setEmail] = useState('roofandrendercleaningco@gmail.com')
   const [sent, setSent] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -15,7 +28,7 @@ export default function LoginPage() {
     setError('')
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback`, shouldCreateUser: false },
     })
     if (error) {
       setError(error.message)
@@ -54,6 +67,26 @@ export default function LoginPage() {
                 Use a different email
               </button>
             </div>
+          ) : !useLink ? (
+            <form action={passwordAction}>
+              <div className="field">
+                <label htmlFor="email">Email address</label>
+                <input id="email" name="email" type="email" autoComplete="username" required
+                  value={email} onChange={e => setEmail(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <input id="password" name="password" type="password" autoComplete="current-password" required />
+              </div>
+              {state.error && (
+                <p className="text-xs text-red-600 mb-3 bg-red-50 px-3 py-2 rounded-lg">{state.error}</p>
+              )}
+              <PasswordSubmit />
+              <button type="button" onClick={() => setUseLink(true)}
+                className="mt-3 w-full text-xs text-teal hover:underline">
+                Email me a link instead
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleLogin}>
               <div className="field">
@@ -80,6 +113,10 @@ export default function LoginPage() {
               <p className="text-xs text-brand-mid text-center mt-3">
                 We&apos;ll email you a one-click sign-in link.
               </p>
+              <button type="button" onClick={() => setUseLink(false)}
+                className="mt-3 w-full text-xs text-teal hover:underline">
+                Use password instead
+              </button>
             </form>
           )}
         </div>

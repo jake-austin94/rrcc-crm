@@ -38,6 +38,16 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // Re-issue the auth cookies from the server on each visit. iOS Safari caps
+  // cookies written by page JavaScript at 7 days, which signs you out.
+  request.cookies.getAll()
+    .filter(({ name, value }) => /^sb-.+-auth-token(\.\d+)?$/.test(name) && value)
+    .forEach(({ name, value }) =>
+      supabaseResponse.cookies.set(name, value, {
+        path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 400,
+      })
+    )
+
   return supabaseResponse
 }
 

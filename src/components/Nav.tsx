@@ -25,7 +25,7 @@ export default function Nav() {
   )
 
   async function signOut() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // keep other devices signed in
     router.push('/login')
   }
 
@@ -58,6 +58,9 @@ export default function Nav() {
           <Link href="/leads/new"
             className="hidden sm:flex btn btn-primary btn-sm">
             + Lead
+          </Link>
+          <Link href="/account" className="text-white/50 hover:text-white text-xs px-2">
+            Password
           </Link>
           <button onClick={signOut}
             className="text-white/50 hover:text-white text-xs transition-colors px-2">
