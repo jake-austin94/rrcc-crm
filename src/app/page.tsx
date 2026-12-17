@@ -111,9 +111,6 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
   let jobsQ = supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'paid')
   if (start) jobsQ = jobsQ.gte('date_paid', start)
 
-  let revenueQ = supabase.from('invoices').select('price, tip, total_paid').eq('status', 'paid')
-  if (start) revenueQ = revenueQ.gte('date_paid', start)
-
   let chartQ = supabase
     .from('invoices')
     .select('total_paid, price, tip, date_paid, invoice_number, leads(id, name, town)')
@@ -130,7 +127,6 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     { count: totalLeads },
     { count: sentQuotes },
     { count: paidJobs },
-    { data: revenueRows },
     { data: recentLeads },
     { data: pipeline },
     { data: chartRows },
@@ -139,15 +135,15 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     leadsQ,
     quotesQ,
     jobsQ,
-    revenueQ,
     supabase.from('leads').select('id,name,town,progress,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('pipeline_summary').select('progress,total'),
     chartQ,
     invoicedQ,
   ])
 
-  const revenue = (revenueRows ?? []).reduce(
-    (sum, r) => sum + Number(r.total_paid ?? (Number(r.price) + Number(r.tip))),
+  // Revenue = everything invoiced in the period (matches the chart)
+  const revenue = (invoicedRows ?? []).reduce(
+    (sum, r) => sum + Number(r.price) + Number(r.tip),
     0
   )
   const chartData = buildChartData(invoicedRows ?? [], start, granularity)
@@ -156,7 +152,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     { label: 'Leads',       value: totalLeads ?? 0,  href: '/leads',              color: 'text-teal' },
     { label: 'Quotes Sent', value: sentQuotes ?? 0,  href: '/quotes?status=sent', color: 'text-orange-500' },
     { label: 'Jobs Done',   value: paidJobs ?? 0,    href: '/invoices?status=paid', color: 'text-green-600' },
-    { label: 'Revenue',
+    { label: 'Invoiced',
       value: `£${revenue.toLocaleString('en-GB', { minimumFractionDigits: 0 })}`,
       href: '/invoices',
       color: 'text-purple-600',
