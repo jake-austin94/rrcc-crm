@@ -129,6 +129,7 @@ export type Invoice = {
   total_paid: number | null
   payment_method: 'Bank Transfer' | 'Cash' | 'Cheque' | null
   date_paid: string | null
+  invoice_date: string
   notes: string | null
   created_at: string
   updated_at: string

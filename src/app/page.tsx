@@ -38,12 +38,9 @@ function getDateRange(period: Period): { start: string | null; granularity: 'day
 }
 
 type InvoiceRow = {
-  date_paid: string | null
-  total_paid: number | null
+  invoice_date: string | null
   price: number
   tip: number
-  invoice_number?: string
-  leads?: any
 }
 
 function buildChartData(rows: InvoiceRow[], start: string | null, granularity: 'day' | 'month'): ChartDataPoint[] {
@@ -59,9 +56,9 @@ function buildChartData(rows: InvoiceRow[], start: string | null, granularity: '
       key: `${yearMonth}-${String(i + 1).padStart(2, '0')}`,
     }))
     for (const row of rows) {
-      if (!row.date_paid) continue
-      const b = buckets.find(bk => bk.key === row.date_paid!.slice(0, 10))
-      if (b) b.revenue += Number(row.total_paid ?? (Number(row.price) + Number(row.tip)))
+      if (!row.invoice_date) continue
+      const b = buckets.find(bk => bk.key === row.invoice_date!.slice(0, 10))
+      if (b) b.revenue += Number(row.price) + Number(row.tip)
     }
     return buckets
   }
@@ -70,9 +67,9 @@ function buildChartData(rows: InvoiceRow[], start: string | null, granularity: '
   const startDate: Date = start
     ? (() => { const d = new Date(start); return new Date(d.getFullYear(), d.getMonth(), 1) })()
     : (() => {
-        const withDates = rows.filter(r => r.date_paid)
+        const withDates = rows.filter(r => r.invoice_date)
         if (!withDates.length) return new Date(now.getFullYear(), now.getMonth(), 1)
-        const earliest = Math.min(...withDates.map(r => new Date(r.date_paid!).getTime()))
+        const earliest = Math.min(...withDates.map(r => new Date(r.invoice_date!).getTime()))
         const d = new Date(earliest)
         return new Date(d.getFullYear(), d.getMonth(), 1)
       })()
@@ -89,10 +86,10 @@ function buildChartData(rows: InvoiceRow[], start: string | null, granularity: '
     cur.setMonth(cur.getMonth() + 1)
   }
   for (const row of rows) {
-    if (!row.date_paid) continue
-    const key = row.date_paid.slice(0, 7)
+    if (!row.invoice_date) continue
+    const key = row.invoice_date.slice(0, 7)
     const b = buckets.find(bk => bk.key === key)
-    if (b) b.revenue += Number(row.total_paid ?? (Number(row.price) + Number(row.tip)))
+    if (b) b.revenue += Number(row.price) + Number(row.tip)
   }
   return buckets
 }
@@ -125,6 +122,10 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     .order('date_paid', { ascending: false })
   if (start) chartQ = chartQ.gte('date_paid', start)
 
+  // Chart = everything invoiced in the period (paid or not), by invoice date
+  let invoicedQ = supabase.from('invoices').select('price, tip, invoice_date')
+  if (start) invoicedQ = invoicedQ.gte('invoice_date', start)
+
   const [
     { count: totalLeads },
     { count: sentQuotes },
@@ -133,6 +134,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     { data: recentLeads },
     { data: pipeline },
     { data: chartRows },
+    { data: invoicedRows },
   ] = await Promise.all([
     leadsQ,
     quotesQ,
@@ -141,13 +143,14 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     supabase.from('leads').select('id,name,town,progress,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('pipeline_summary').select('progress,total'),
     chartQ,
+    invoicedQ,
   ])
 
   const revenue = (revenueRows ?? []).reduce(
     (sum, r) => sum + Number(r.total_paid ?? (Number(r.price) + Number(r.tip))),
     0
   )
-  const chartData = buildChartData(chartRows ?? [], start, granularity)
+  const chartData = buildChartData(invoicedRows ?? [], start, granularity)
 
   const statCards = [
     { label: 'Leads',       value: totalLeads ?? 0,  href: '/leads',              color: 'text-teal' },
@@ -181,7 +184,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
 
       {/* Revenue chart */}
       <div className="card mb-5">
-        <div className="card-header">Revenue</div>
+        <div className="card-header">Invoiced</div>
         <div className="px-2 pt-4 pb-2">
           <RevenueChart data={chartData} />
         </div>

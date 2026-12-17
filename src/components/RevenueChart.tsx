@@ -35,7 +35,7 @@ export default function RevenueChart({ data }: { data: ChartDataPoint[] }) {
   if (!hasData) {
     return (
       <div className="h-40 flex items-center justify-center text-brand-mid text-sm">
-        No paid invoices in this period.
+        No invoices in this period.
       </div>
     )
   }

@@ -103,6 +103,7 @@ create table if not exists invoices (
   total_paid      numeric,
   payment_method  text check (payment_method in ('Bank Transfer','Cash','Cheque')),
   date_paid       date,
+  invoice_date    date not null default current_date,  -- date the invoice was issued (dashboard chart)
   notes           text,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
