@@ -175,3 +175,14 @@ create or replace view quotes_awaiting_reply as
   where q.status = 'sent'
     and q.updated_at < now() - interval '7 days'
   order by q.updated_at asc;
+
+
+-- ── Added later ──────────────────────────────────────────────────────────────
+-- Invoice date (used by the dashboard "Invoiced" chart)
+alter table invoices add column if not exists invoice_date date not null default current_date;
+
+-- Views must respect row-level security (otherwise the public anon key can read them)
+alter view pipeline_summary set (security_invoker = true);
+alter view quotes_awaiting_reply set (security_invoker = true);
+revoke select on pipeline_summary from anon;
+revoke select on quotes_awaiting_reply from anon;

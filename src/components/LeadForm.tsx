@@ -1,11 +1,15 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 import { PROGRESS_STAGES, JOB_TYPES, CONTACT_METHODS, type Lead } from '@/types'
+import { leadHref } from '@/lib/routes'
 
 export default function LeadForm({ lead }: { lead?: Lead }) {
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -48,8 +52,8 @@ export default function LeadForm({ lead }: { lead?: Lead }) {
       setError(err.message)
       setSaving(false)
     } else {
-      router.push(lead ? `/leads/${lead.id}` : '/leads')
-      router.refresh()
+      router.push(lead ? leadHref(lead.id) : '/leads')
+      refresh()
     }
   }
 
@@ -150,9 +154,9 @@ export default function LeadForm({ lead }: { lead?: Lead }) {
         <button type="submit" disabled={saving} className="btn btn-primary btn-lg flex-1 justify-center">
           {saving ? 'Saving…' : lead ? 'Save Changes' : 'Create Lead'}
         </button>
-        <a href={lead ? `/leads/${lead.id}` : '/leads'} className="btn btn-outline btn-lg">
+        <Link href={lead ? leadHref(lead.id) : '/leads'} className="btn btn-outline btn-lg">
           Cancel
-        </a>
+        </Link>
       </div>
     </form>
   )

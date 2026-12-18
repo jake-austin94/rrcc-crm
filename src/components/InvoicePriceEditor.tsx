@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 export default function InvoicePriceEditor({
@@ -18,6 +19,7 @@ export default function InvoicePriceEditor({
   const [tipVal, setTipVal] = useState(tip.toFixed(2))
   const [saving, setSaving] = useState(false)
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   const newTotal = (parseFloat(priceVal) || 0) + (parseFloat(tipVal) || 0)
@@ -33,7 +35,7 @@ export default function InvoicePriceEditor({
     }).eq('id', invoiceId)
     setSaving(false)
     setEditing(false)
-    router.refresh()
+    refresh()
   }
 
   if (!editing) {

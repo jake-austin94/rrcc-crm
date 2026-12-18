@@ -1,19 +1,21 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 export default function DeleteLeadButton({ leadId }: { leadId: string }) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   async function handleDelete() {
     setDeleting(true)
     await supabase.from('leads').delete().eq('id', leadId)
     router.push('/leads')
-    router.refresh()
+    refresh()
   }
 
   if (confirming) {

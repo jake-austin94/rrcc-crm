@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
 export default function Nav() {
-  const pathname = usePathname()
+  const pathname = (usePathname() ?? '/').replace(/\/$/, '') || '/'
   const router = useRouter()
   const supabase = createClient()
 

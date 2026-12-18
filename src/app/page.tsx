@@ -1,8 +1,13 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
 import { PROGRESS_COLORS, type Progress } from '@/types'
 import RevenueChart, { type ChartDataPoint } from '@/components/RevenueChart'
 import PeriodSelect from '@/components/PeriodSelect'
+import { leadHref } from '@/lib/routes'
 
 type Period = 'tax-year' | 'this-month' | '3-months' | '6-months' | 'ytd' | 'all-time'
 
@@ -94,11 +99,17 @@ function buildChartData(rows: InvoiceRow[], start: string | null, granularity: '
   return buckets
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: { period?: string } }) {
-  const period = (searchParams.period ?? 'tax-year') as Period
+export default function DashboardPage() {
+  return <Suspense fallback={<Loading />}><Dashboard /></Suspense>
+}
+
+function Dashboard() {
+  const searchParams = useSearchParams()
+  const period = (searchParams.get('period') ?? 'tax-year') as Period
   const { start, granularity } = getDateRange(period)
 
-  const supabase = await createServerSupabaseClient()
+  const { data } = useAsync(async () => {
+  const supabase = createClient()
 
   // Build period-filtered queries
   let leadsQ = supabase.from('leads').select('*', { count: 'exact', head: true })
@@ -140,6 +151,11 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
     chartQ,
     invoicedQ,
   ])
+  return { totalLeads, sentQuotes, paidJobs, recentLeads, pipeline, chartRows, invoicedRows }
+  }, [period])
+
+  if (!data) return <Loading />
+  const { totalLeads, sentQuotes, paidJobs, recentLeads, pipeline, chartRows, invoicedRows } = data
 
   // Revenue = everything invoiced in the period (matches the chart)
   const revenue = (invoicedRows ?? []).reduce(
@@ -201,7 +217,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
                 <div className="flex-1 min-w-0">
                   <span className="font-medium text-sm">
                     {lead ? (
-                      <Link href={`/leads/${lead.id}`} className="hover:text-teal transition-colors">
+                      <Link href={leadHref(lead.id)} className="hover:text-teal transition-colors">
                         {lead.name}
                       </Link>
                     ) : '—'}
@@ -243,7 +259,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { peri
         </div>
         {recentLeads && recentLeads.length > 0 ? (
           recentLeads.map(lead => (
-            <Link key={lead.id} href={`/leads/${lead.id}`} className="list-row">
+            <Link key={lead.id} href={leadHref(lead.id)} className="list-row">
               <div className="flex-1 min-w-0">
                 <span className="font-medium text-sm">{lead.name}</span>
                 {lead.town && <span className="text-brand-mid text-xs ml-2">{lead.town}</span>}

@@ -1,4 +1,6 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading } from '@/lib/data'
 import RevenueChart from '@/components/RevenueChart'
 import BarChartWidget from '@/components/BarChartWidget'
 import YoYChart from '@/components/YoYChart'
@@ -40,20 +42,14 @@ const FUNNEL_COLORS: Record<string, string> = {
   'Paid':              'bg-green-500',
 }
 
-export default async function AnalyticsPage() {
-  const supabase = await createServerSupabaseClient()
-
+export default function AnalyticsPage() {
   const taxYearStart     = getTaxYearStart(0)
   const prevTaxYearStart = getTaxYearStart(1)
   const now = new Date()
 
-  const [
-    { data: paidInvoices },
-    { data: allLeads },
-    { data: outstanding },
-    { data: thisYearPaid },
-    { data: lastYearPaid },
-  ] = await Promise.all([
+  const { data } = useAsync(async () => {
+  const supabase = createClient()
+  return Promise.all([
     supabase
       .from('invoices')
       .select('total_paid, price, tip, date_paid, payment_method, leads(job_type, town)')
@@ -80,6 +76,16 @@ export default async function AnalyticsPage() {
       .gte('date_paid', prevTaxYearStart)
       .lt('date_paid', taxYearStart),
   ])
+  }, [])
+
+  if (!data) return <Loading />
+  const [
+    { data: paidInvoices },
+    { data: allLeads },
+    { data: outstanding },
+    { data: thisYearPaid },
+    { data: lastYearPaid },
+  ] = data
 
   const invVal = (r: any) => Number(r?.total_paid ?? (Number(r?.price ?? 0) + Number(r?.tip ?? 0)))
 

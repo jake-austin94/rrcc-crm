@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 export default function QuickQuoteForm({ leadId }: { leadId: string }) {
@@ -8,6 +9,7 @@ export default function QuickQuoteForm({ leadId }: { leadId: string }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -48,7 +50,7 @@ export default function QuickQuoteForm({ leadId }: { leadId: string }) {
     // Move lead to Quoted
     await supabase.from('leads').update({ progress: 'Quoted' }).eq('id', leadId)
 
-    router.refresh()
+    refresh()
     setOpen(false)
   }
 

@@ -1,19 +1,32 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { notFound } from 'next/navigation'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
 import InvoiceStatusUpdater from '@/components/InvoiceStatusUpdater'
 import DatePaidEditor from '@/components/DatePaidEditor'
 import InvoicePriceEditor from '@/components/InvoicePriceEditor'
+import { leadHref } from '@/lib/routes'
 
-export default async function InvoiceDetailPage({ params }: { params: { id: string } }) {
-  const supabase = await createServerSupabaseClient()
-  const { data: inv } = await supabase
-    .from('invoices')
-    .select('*, leads(id, name, address, town, postcode, phone, email), quotes(quote_number)')
-    .eq('id', params.id)
-    .single()
+export default function InvoiceDetailPage() {
+  return <Suspense fallback={<Loading />}><InvoiceDetail /></Suspense>
+}
 
-  if (!inv) notFound()
+function InvoiceDetail() {
+  const id = useSearchParams().get('id') ?? ''
+
+  const { data: inv, loading } = useAsync(async () => {
+    const { data } = await createClient()
+      .from('invoices')
+      .select('*, leads(id, name, address, town, postcode, phone, email), quotes(quote_number)')
+      .eq('id', id)
+      .maybeSingle()
+    return data
+  }, [id])
+
+  if (loading) return <Loading />
+  if (!inv) return <NotFound what="Invoice" />
 
   const lead  = inv.leads  as unknown as { id: string; name: string; address: string; town: string; postcode: string; phone: string; email: string } | null
   const quote = inv.quotes as unknown as { quote_number: string } | null
@@ -49,7 +62,7 @@ export default async function InvoiceDetailPage({ params }: { params: { id: stri
       {lead && (
         <div className="card mb-4 p-4">
           <div className="text-xs font-medium text-brand-mid mb-2">Customer</div>
-          <Link href={`/leads/${lead.id}`} className="font-medium text-teal text-sm">{lead.name}</Link>
+          <Link href={leadHref(lead.id)} className="font-medium text-teal text-sm">{lead.name}</Link>
           {lead.address && <div className="text-sm text-brand-mid mt-0.5">{[lead.address, lead.town, lead.postcode].filter(Boolean).join(', ')}</div>}
           {lead.phone && <div className="text-sm mt-1"><a href={`tel:${lead.phone}`} className="text-teal">{lead.phone}</a></div>}
         </div>

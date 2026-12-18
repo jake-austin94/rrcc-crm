@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 const STATUSES = ['draft', 'sent', 'accepted', 'declined'] as const
@@ -17,6 +18,7 @@ export default function QuoteStatusUpdater({ quoteId, current }: { quoteId: stri
   const [selected, setSelected] = useState(current)
   const [saving, setSaving] = useState(false)
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   async function update(status: Status) {
@@ -24,7 +26,7 @@ export default function QuoteStatusUpdater({ quoteId, current }: { quoteId: stri
     setSelected(status)
     await supabase.from('quotes').update({ status }).eq('id', quoteId)
     setSaving(false)
-    router.refresh()
+    refresh()
   }
 
   return (

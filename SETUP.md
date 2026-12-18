@@ -1,44 +1,44 @@
 # R&R CRM — Setup Guide
 
 ## Overview
-Next.js app hosted on Netlify, Supabase for database + auth, magic-link login.
+Static Next.js app hosted free on **GitHub Pages** (`https://jake-austin94.github.io/rrcc-crm/`).
+Supabase provides the database, login, and two Edge Functions for the Wix form and the Quote App.
 
 ---
 
 ## Step 1 — Supabase database setup
 
-1. Log in to [supabase.com](https://supabase.com) and open your project
-2. Go to **SQL Editor → New query**
-3. Paste the entire contents of `supabase/schema.sql` and click **Run**
-4. Go to **Authentication → URL Configuration** and set:
-   - **Site URL**: `https://your-site.netlify.app`
-   - **Redirect URLs**: `https://your-site.netlify.app/auth/callback`
+1. Open your Supabase project → **SQL Editor → New query**
+2. Paste the contents of `supabase/schema.sql` and click **Run**
+3. **Authentication → URL Configuration**:
+   - **Site URL**: `https://jake-austin94.github.io/rrcc-crm/`
+   - **Redirect URLs**: `https://jake-austin94.github.io/rrcc-crm/**`
+4. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up"
 
 ---
 
-## Step 2 — Environment variables
+## Step 2 — Deploy to GitHub Pages
 
-Copy `.env.local.example` to `.env.local` and fill in:
-
-| Variable | Where to find it |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Settings → API → Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Settings → API → anon/public key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API → service_role key |
-| `WIX_WEBHOOK_SECRET` | Make up a long random string |
+1. Repo → **Settings → Pages** → Source: **GitHub Actions**
+2. Repo → **Settings → Secrets and variables → Actions** → add:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+3. Push to `main` — `.github/workflows/deploy.yml` builds and publishes automatically.
 
 ---
 
-## Step 3 — Deploy to Netlify
+## Step 3 — Edge Functions (replace the old /api routes)
 
-1. Push this folder to a GitHub repo
-2. In Netlify: **Add new site → Import from Git**
-3. Build settings:
-   - Build command: `npm run build`
-   - Publish directory: `.next`
-4. Install the **Essential Next.js** plugin (Netlify will prompt you)
-5. Add all 4 environment variables in **Site settings → Environment variables**
-6. Deploy — done!
+Deployed from `supabase/functions/`:
+
+| Function | URL | Secret it needs |
+|---|---|---|
+| `wix-webhook` | `https://<ref>.supabase.co/functions/v1/wix-webhook` | `WIX_WEBHOOK_SECRET` |
+| `quote-app-save` | `https://<ref>.supabase.co/functions/v1/quote-app-save` | `QUOTE_APP_API_KEY` |
+
+Set the secrets in **Supabase → Edge Functions → Secrets**.
+- **Wix**: Automations → webhook URL = the `wix-webhook` URL, header `x-rrc-secret` = your secret.
+- **Quote App**: ⚙ CRM button → URL = the `quote-app-save` URL, key = `QUOTE_APP_API_KEY`.
 
 ---
 
@@ -56,22 +56,10 @@ The script reads the CSV and creates all 275 leads + their invoices in Supabase.
 
 ## Step 5 — First login
 
-1. Visit your Netlify URL
+1. Visit `https://jake-austin94.github.io/rrcc-crm/`
 2. Enter your email (`roofandrendercleaningco@gmail.com`)
 3. Click the magic link in your inbox
 4. You're in!
-
----
-
-## Step 6 — Wix webhook (auto-create leads from contact form)
-
-1. In Wix: **Automations → + New Automation**
-2. Trigger: **Form submitted** (select your contact form)
-3. Action: **Send a webhook**
-4. URL: `https://your-site.netlify.app/api/webhook/wix`
-5. Method: **POST**
-6. Add header: `x-rrc-secret` = the value of your `WIX_WEBHOOK_SECRET`
-7. Save and test — new form submissions will create leads automatically
 
 ---
 

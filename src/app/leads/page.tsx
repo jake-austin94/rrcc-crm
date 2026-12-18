@@ -1,26 +1,36 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
 import { PROGRESS_COLORS, PROGRESS_STAGES, type Progress } from '@/types'
+import { leadHref } from '@/lib/routes'
 
-export default async function LeadsPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; progress?: string }
-}) {
-  const supabase = await createServerSupabaseClient()
-  const search   = searchParams.q?.trim() ?? ''
-  const progress = searchParams.progress ?? ''
+export default function LeadsPage() {
+  return <Suspense fallback={<Loading />}><Leads /></Suspense>
+}
 
-  let query = supabase.from('leads').select('id,name,town,postcode,phone,progress,job_type,created_at').order('created_at', { ascending: false })
+function Leads() {
+  const searchParams = useSearchParams()
+  const search   = searchParams.get('q')?.trim() ?? ''
+  const progress = searchParams.get('progress') ?? ''
 
-  if (progress && PROGRESS_STAGES.includes(progress as Progress)) {
-    query = query.eq('progress', progress)
-  }
-  if (search) {
-    query = query.or(`name.ilike.%${search}%,town.ilike.%${search}%,postcode.ilike.%${search}%,phone.ilike.%${search}%`)
-  }
+  const { data: leads, loading } = useAsync(async () => {
+    const supabase = createClient()
+    let query = supabase.from('leads').select('id,name,town,postcode,phone,progress,job_type,created_at').order('created_at', { ascending: false })
 
-  const { data: leads } = await query
+    if (progress && PROGRESS_STAGES.includes(progress as Progress)) {
+      query = query.eq('progress', progress)
+    }
+    if (search) {
+      query = query.or(`name.ilike.%${search}%,town.ilike.%${search}%,postcode.ilike.%${search}%,phone.ilike.%${search}%`)
+    }
+    const { data } = await query
+    return data ?? []
+  }, [search, progress])
+
+  if (loading) return <Loading />
 
   return (
     <>
@@ -63,7 +73,7 @@ export default async function LeadsPage({
       <div className="card">
         {leads && leads.length > 0 ? (
           leads.map(lead => (
-            <Link key={lead.id} href={`/leads/${lead.id}`} className="list-row">
+            <Link key={lead.id} href={leadHref(lead.id)} className="list-row">
               <div className="flex-1 min-w-0">
                 <div className="font-medium text-sm">{lead.name}</div>
                 <div className="text-xs text-brand-mid truncate">

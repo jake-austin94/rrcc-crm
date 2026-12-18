@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 import { PROGRESS_STAGES } from '@/types'
 
@@ -8,6 +9,7 @@ export default function ProgressUpdater({ leadId, current }: { leadId: string; c
   const [selected, setSelected] = useState(current)
   const [saving, setSaving] = useState(false)
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   async function update(stage: string) {
@@ -15,7 +17,7 @@ export default function ProgressUpdater({ leadId, current }: { leadId: string; c
     setSelected(stage)
     await supabase.from('leads').update({ progress: stage }).eq('id', leadId)
     setSaving(false)
-    router.refresh()
+    refresh()
   }
 
   return (

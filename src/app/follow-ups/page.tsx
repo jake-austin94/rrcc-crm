@@ -1,20 +1,30 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading } from '@/lib/data'
 import Link from 'next/link'
+import { leadHref } from '@/lib/routes'
 
-export default async function FollowUpsPage() {
-  const supabase = await createServerSupabaseClient()
+export default function FollowUpsPage() {
+  const { data } = useAsync(async () => {
+    const supabase = createClient()
 
-  // Quotes sent 7+ days ago with no reply
-  const { data: awaiting } = await supabase
-    .from('quotes_awaiting_reply')
-    .select('*')
+    // Quotes sent 7+ days ago with no reply
+    const { data: awaiting } = await supabase
+      .from('quotes_awaiting_reply')
+      .select('*')
 
-  // Leads in Chased state
-  const { data: chased } = await supabase
-    .from('leads')
-    .select('id, name, town, phone, email, updated_at')
-    .eq('progress', 'Chased')
-    .order('updated_at', { ascending: true })
+    // Leads in Chased state
+    const { data: chased } = await supabase
+      .from('leads')
+      .select('id, name, town, phone, email, updated_at')
+      .eq('progress', 'Chased')
+      .order('updated_at', { ascending: true })
+
+    return { awaiting, chased }
+  }, [])
+
+  if (!data) return <Loading />
+  const { awaiting, chased } = data
 
   function daysAgo(dateStr: string) {
     const diff = Date.now() - new Date(dateStr).getTime()
@@ -38,7 +48,7 @@ export default async function FollowUpsPage() {
             <div key={q.id} className="px-4 py-3.5 border-b border-brand-border last:border-b-0">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <Link href={`/leads/${q.lead_id}`} className="font-medium text-sm text-teal">{q.lead_name}</Link>
+                  <Link href={leadHref(q.lead_id)} className="font-medium text-sm text-teal">{q.lead_name}</Link>
                   {q.lead_town && <span className="text-xs text-brand-mid ml-2">{q.lead_town}</span>}
                   <div className="text-xs text-brand-mid mt-0.5">{q.quote_number} · sent {daysAgo(q.updated_at)} days ago</div>
                 </div>
@@ -78,7 +88,7 @@ export default async function FollowUpsPage() {
             <div key={lead.id} className="px-4 py-3.5 border-b border-brand-border last:border-b-0">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <Link href={`/leads/${lead.id}`} className="font-medium text-sm text-teal">{lead.name}</Link>
+                  <Link href={leadHref(lead.id)} className="font-medium text-sm text-teal">{lead.name}</Link>
                   {lead.town && <span className="text-xs text-brand-mid ml-2">{lead.town}</span>}
                   <div className="text-xs text-brand-mid mt-0.5">
                     Last updated {daysAgo(lead.updated_at)} days ago

@@ -1,22 +1,36 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { notFound } from 'next/navigation'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
 import { PROGRESS_COLORS, type Progress } from '@/types'
 import ProgressUpdater from '@/components/ProgressUpdater'
 import DeleteLeadButton from '@/components/DeleteLeadButton'
 import QuickQuoteForm from '@/components/QuickQuoteForm'
+import { invoiceHref, leadEditHref, quoteHref } from '@/lib/routes'
 
-export default async function LeadDetailPage({ params }: { params: { id: string } }) {
-  const supabase = await createServerSupabaseClient()
+export default function LeadDetailPage() {
+  return <Suspense fallback={<Loading />}><LeadDetail /></Suspense>
+}
 
-  const [{ data: lead }, { data: quotes }, { data: invoices }, { data: followUps }] = await Promise.all([
-    supabase.from('leads').select('*').eq('id', params.id).single(),
-    supabase.from('quotes').select('*, quote_items(unit_price, quantity)').eq('lead_id', params.id).order('created_at', { ascending: false }),
-    supabase.from('invoices').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
-    supabase.from('follow_ups').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
-  ])
+function LeadDetail() {
+  const id = useSearchParams().get('id') ?? ''
 
-  if (!lead) notFound()
+  const { data, loading } = useAsync(async () => {
+    const supabase = createClient()
+    const [{ data: lead }, { data: quotes }, { data: invoices }, { data: followUps }] = await Promise.all([
+      supabase.from('leads').select('*').eq('id', id).maybeSingle(),
+      supabase.from('quotes').select('*, quote_items(unit_price, quantity)').eq('lead_id', id).order('created_at', { ascending: false }),
+      supabase.from('invoices').select('*').eq('lead_id', id).order('created_at', { ascending: false }),
+      supabase.from('follow_ups').select('*').eq('lead_id', id).order('created_at', { ascending: false }),
+    ])
+    return { lead, quotes, invoices, followUps }
+  }, [id])
+
+  if (loading) return <Loading />
+  if (!data?.lead) return <NotFound what="Lead" />
+  const { lead, quotes, invoices, followUps } = data
 
   const totalRevenue = (invoices || []).filter(i => i.status === 'paid')
     .reduce((sum, i) => sum + Number(i.total_paid ?? i.price), 0)
@@ -30,7 +44,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
           <h1 className="text-xl font-semibold">{lead.name}</h1>
           {lead.town && <p className="text-sm text-brand-mid">{[lead.address, lead.town, lead.postcode].filter(Boolean).join(', ')}</p>}
         </div>
-        <Link href={`/leads/${lead.id}/edit`} className="btn btn-outline btn-sm">Edit</Link>
+        <Link href={leadEditHref(lead.id)} className="btn btn-outline btn-sm">Edit</Link>
         <DeleteLeadButton leadId={lead.id} />
       </div>
 
@@ -114,7 +128,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
             const total = (q.quote_items as { unit_price: number; quantity: number }[] ?? [])
               .reduce((sum: number, item: { unit_price: number; quantity: number }) => sum + item.unit_price * item.quantity, 0)
             return (
-              <Link key={q.id} href={`/quotes/${q.id}`} className="list-row">
+              <Link key={q.id} href={quoteHref(q.id)} className="list-row">
                 <div className="flex-1">
                   <span className="font-medium text-sm">{q.quote_number}</span>
                   <span className="text-xs text-brand-mid ml-2">
@@ -148,7 +162,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
         </div>
         {invoices && invoices.length > 0 ? (
           invoices.map(inv => (
-            <Link key={inv.id} href={`/invoices/${inv.id}`} className="list-row">
+            <Link key={inv.id} href={invoiceHref(inv.id)} className="list-row">
               <div className="flex-1">
                 <span className="font-medium text-sm">#{inv.invoice_number}</span>
                 <span className="text-xs text-brand-mid ml-2">

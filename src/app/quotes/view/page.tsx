@@ -1,7 +1,11 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { notFound } from 'next/navigation'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
 import QuoteStatusUpdater from '@/components/QuoteStatusUpdater'
+import { leadHref, quoteEditHref } from '@/lib/routes'
 
 const SERVICE_LABELS: Record<string, string> = {
   steam_clean:       'Roof Steam Clean',
@@ -19,15 +23,25 @@ function itemTotal(item: { pricing_type: string; m2: number | null; price_per_m2
   return item.quantity * item.unit_price
 }
 
-export default async function QuoteDetailPage({ params }: { params: { id: string } }) {
-  const supabase = await createServerSupabaseClient()
+export default function QuoteDetailPage() {
+  return <Suspense fallback={<Loading />}><QuoteDetail /></Suspense>
+}
 
-  const [{ data: quote }, { data: items }] = await Promise.all([
-    supabase.from('quotes').select('*, leads(id,name,address,town,postcode,phone,email)').eq('id', params.id).single(),
-    supabase.from('quote_items').select('*').eq('quote_id', params.id).order('sort_order'),
-  ])
+function QuoteDetail() {
+  const id = useSearchParams().get('id') ?? ''
 
-  if (!quote) notFound()
+  const { data, loading } = useAsync(async () => {
+    const supabase = createClient()
+    const [{ data: quote }, { data: items }] = await Promise.all([
+      supabase.from('quotes').select('*, leads(id,name,address,town,postcode,phone,email)').eq('id', id).maybeSingle(),
+      supabase.from('quote_items').select('*').eq('quote_id', id).order('sort_order'),
+    ])
+    return { quote, items }
+  }, [id])
+
+  if (loading) return <Loading />
+  if (!data?.quote) return <NotFound what="Quote" />
+  const { quote, items } = data
   const lead = quote.leads as unknown as { id: string; name: string; address: string; town: string; postcode: string; phone: string; email: string } | null
 
   const mainItems     = (items ?? []).filter(i => !i.is_or && !i.is_optional)
@@ -50,7 +64,7 @@ export default async function QuoteDetailPage({ params }: { params: { id: string
           <h1 className="text-xl font-semibold">{quote.quote_number}</h1>
           {lead && <p className="text-sm text-brand-mid">{lead.name}</p>}
         </div>
-        <Link href={`/quotes/${quote.id}/edit`} className="btn btn-outline btn-sm">Edit</Link>
+        <Link href={quoteEditHref(quote.id)} className="btn btn-outline btn-sm">Edit</Link>
       </div>
 
       {/* Status */}
@@ -68,7 +82,7 @@ export default async function QuoteDetailPage({ params }: { params: { id: string
       {lead && (
         <div className="card mb-4 p-4">
           <div className="text-xs font-medium text-brand-mid mb-2">Customer</div>
-          <Link href={`/leads/${lead.id}`} className="font-medium text-teal text-sm">{lead.name}</Link>
+          <Link href={leadHref(lead.id)} className="font-medium text-teal text-sm">{lead.name}</Link>
           {lead.address && <div className="text-sm text-brand-mid mt-0.5">{[lead.address, lead.town, lead.postcode].filter(Boolean).join(', ')}</div>}
           {lead.phone && <div className="text-sm mt-1"><a href={`tel:${lead.phone}`} className="text-teal">{lead.phone}</a></div>}
           {lead.email && <div className="text-sm"><a href={`mailto:${lead.email}`} className="text-teal">{lead.email}</a></div>}
@@ -153,7 +167,7 @@ export default async function QuoteDetailPage({ params }: { params: { id: string
             Create Invoice
           </Link>
         )}
-        <Link href={`/quotes/${quote.id}/edit`} className="btn btn-outline btn-lg flex-1 justify-center">
+        <Link href={quoteEditHref(quote.id)} className="btn btn-outline btn-lg flex-1 justify-center">
           Edit Quote
         </Link>
       </div>

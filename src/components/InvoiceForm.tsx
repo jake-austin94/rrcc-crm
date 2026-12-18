@@ -1,7 +1,9 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
+import { invoiceHref } from '@/lib/routes'
 
 type Lead  = { id: string; name: string; town: string | null }
 type Quote = { id: string; quote_number: string }
@@ -20,6 +22,7 @@ export default function InvoiceForm({
   preselectedQuoteId: string
 }) {
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
   const [saving, setSaving]     = useState(false)
   const [error, setError]       = useState('')
@@ -70,8 +73,8 @@ export default function InvoiceForm({
       } else if (leadId) {
         await supabase.from('leads').update({ progress: 'Invoiced' }).eq('id', leadId)
       }
-      router.push(`/invoices/${data.id}`)
-      router.refresh()
+      router.push(invoiceHref(data.id))
+      refresh()
     }
   }
 

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 const STATUSES = ['unpaid', 'paid', 'overdue'] as const
@@ -12,6 +13,7 @@ export default function InvoiceStatusUpdater({ invoiceId, current }: { invoiceId
   const [showPayment, setShowPayment] = useState(false)
   const [method, setMethod] = useState('Bank Transfer')
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   async function update(status: Status) {
@@ -20,7 +22,7 @@ export default function InvoiceStatusUpdater({ invoiceId, current }: { invoiceId
     setSelected(status)
     await supabase.from('invoices').update({ status }).eq('id', invoiceId)
     setSaving(false)
-    router.refresh()
+    refresh()
   }
 
   async function confirmPaid() {
@@ -34,7 +36,7 @@ export default function InvoiceStatusUpdater({ invoiceId, current }: { invoiceId
       date_paid: today,
     }).eq('id', invoiceId)
     setSaving(false)
-    router.refresh()
+    refresh()
   }
 
   return (

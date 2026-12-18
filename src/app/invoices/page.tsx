@@ -1,5 +1,10 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
+import { invoiceHref } from '@/lib/routes'
 
 const STATUS_COLORS: Record<string, string> = {
   unpaid:  'bg-yellow-100 text-yellow-800',
@@ -7,20 +12,29 @@ const STATUS_COLORS: Record<string, string> = {
   overdue: 'bg-red-100 text-red-800',
 }
 
-export default async function InvoicesPage({ searchParams }: { searchParams: { status?: string } }) {
-  const supabase = await createServerSupabaseClient()
-  const status = searchParams.status ?? ''
+export default function InvoicesPage() {
+  return <Suspense fallback={<Loading />}><Invoices /></Suspense>
+}
 
-  let query = supabase
-    .from('invoices')
-    .select('id, invoice_number, status, price, tip, total_paid, date_paid, payment_method, created_at, leads(id, name, town)')
-    .order('created_at', { ascending: false })
+function Invoices() {
+  const searchParams = useSearchParams()
+  const status = searchParams.get('status') ?? ''
 
-  if (['unpaid', 'paid', 'overdue'].includes(status)) {
-    query = query.eq('status', status)
-  }
+  const { data: invoices, loading } = useAsync(async () => {
+    const supabase = createClient()
+    let query = supabase
+      .from('invoices')
+      .select('id, invoice_number, status, price, tip, total_paid, date_paid, payment_method, created_at, leads(id, name, town)')
+      .order('created_at', { ascending: false })
 
-  const { data: invoices } = await query
+    if (['unpaid', 'paid', 'overdue'].includes(status)) {
+      query = query.eq('status', status)
+    }
+    const { data } = await query
+    return data ?? []
+  }, [status])
+
+  if (loading) return <Loading />
 
   const totalRevenue = (invoices ?? [])
     .filter(i => i.status === 'paid')
@@ -64,7 +78,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { s
           invoices.map(inv => {
             const lead = inv.leads as unknown as { id: string; name: string; town: string } | null
             return (
-              <Link key={inv.id} href={`/invoices/${inv.id}`} className="list-row">
+              <Link key={inv.id} href={invoiceHref(inv.id)} className="list-row">
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm">#{inv.invoice_number}</div>
                   {lead && (

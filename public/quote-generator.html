@@ -814,23 +814,64 @@ function downloadPDF() {
 
 // ── TOAST ──
 async function syncToCRM(data) {
+  // Best-effort: saves the quote to the CRM using the session you are signed in
+  // with on the CRM site (same browser). Does nothing if you are signed out.
   try {
-    const res = await fetch('/api/quotes/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        customerName:  data.customerName,
-        customerEmail: data.customerEmail,
-        addr1:         data.addr1,
-        addr2:         data.addr2,
-        postcode:      data.postcode,
-        ref:           data.ref,
-        items:         data.items,
-      })
+    const cfg = JSON.parse(localStorage.getItem('rrcc-supabase-config') || 'null');
+    if (!cfg) return;
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    const supabase = createClient(cfg.url, cfg.key, {
+      auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false },
     });
-    if (res.ok) {
-      showToast('Saved to CRM ✓');
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) return;
+
+    const { customerName, customerEmail, addr1, addr2, postcode, ref, items } = data;
+    if (!customerName || !ref) return;
+
+    // Find or create lead
+    let leadId = null;
+    if (customerEmail) {
+      const { data: r } = await supabase.from('leads').select('id').ilike('email', customerEmail.trim()).limit(1).maybeSingle();
+      if (r) leadId = r.id;
     }
+    if (!leadId) {
+      const norm = customerName.trim().toLowerCase();
+      const { data: all } = await supabase.from('leads').select('id,name');
+      const m = (all || []).find(l => (l.name || '').trim().toLowerCase() === norm);
+      if (m) leadId = m.id;
+    }
+    if (!leadId) {
+      const { data: nl } = await supabase.from('leads').insert({
+        name: customerName.trim(), email: customerEmail || null, address: addr1 || null,
+        town: addr2 || null, postcode: postcode || null, progress: 'Quoted', source: 'manual',
+      }).select('id').single();
+      if (nl) leadId = nl.id;
+    }
+    if (!leadId) return;
+
+    // Quote (upsert on ref so re-previewing doesn't duplicate)
+    const { data: quote, error: qErr } = await supabase.from('quotes')
+      .upsert({ lead_id: leadId, quote_number: ref.trim(), status: 'sent' }, { onConflict: 'quote_number' })
+      .select('id').single();
+    if (qErr || !quote) return;
+
+    await supabase.from('quote_items').delete().eq('quote_id', quote.id);
+    const rows = (items || []).filter(i => i.desc).map((item, idx) => {
+      const pricingType = item.type === 'm2' ? 'm2' : item.type === 'tbc' ? 'tbc' : 'flat';
+      const m2Val = item.type === 'm2' ? parseFloat(item.m2 || '0') || null : null;
+      const perM2 = item.type === 'm2' ? parseFloat(item.pricePerM2 || '0') || null : null;
+      const unit = item.type === 'flat' ? parseFloat(item.flatPrice || '0') || 0
+                 : (item.type === 'm2' && m2Val && perM2) ? m2Val * perM2 : 0;
+      return {
+        quote_id: quote.id, service_type: item.presetKey || 'custom', description: item.desc,
+        subdesc: item.subdesc || '', pricing_type: pricingType, quantity: 1, unit_price: unit,
+        m2: m2Val, price_per_m2: perM2, is_or: !!item.isOr, is_optional: !!item.optional, sort_order: idx,
+      };
+    });
+    if (rows.length) await supabase.from('quote_items').insert(rows);
+    await supabase.from('leads').update({ progress: 'Quoted' }).eq('id', leadId);
+    showToast('Saved to CRM ✓');
   } catch (e) {
     // silent — CRM sync is best-effort
   }

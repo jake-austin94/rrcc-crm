@@ -1,5 +1,10 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useAsync, Loading, NotFound } from '@/lib/data'
 import Link from 'next/link'
+import { quoteHref } from '@/lib/routes'
 
 const STATUS_COLORS: Record<string, string> = {
   draft:    'bg-gray-100 text-gray-600',
@@ -8,20 +13,29 @@ const STATUS_COLORS: Record<string, string> = {
   declined: 'bg-red-100 text-red-800',
 }
 
-export default async function QuotesPage({ searchParams }: { searchParams: { status?: string } }) {
-  const supabase = await createServerSupabaseClient()
-  const status   = searchParams.status ?? ''
+export default function QuotesPage() {
+  return <Suspense fallback={<Loading />}><Quotes /></Suspense>
+}
 
-  let query = supabase
-    .from('quotes')
-    .select('id, quote_number, status, created_at, leads(id, name, town)')
-    .order('created_at', { ascending: false })
+function Quotes() {
+  const searchParams = useSearchParams()
+  const status = searchParams.get('status') ?? ''
 
-  if (['draft','sent','accepted','declined'].includes(status)) {
-    query = query.eq('status', status)
-  }
+  const { data: quotes, loading } = useAsync(async () => {
+    const supabase = createClient()
+    let query = supabase
+      .from('quotes')
+      .select('id, quote_number, status, created_at, leads(id, name, town)')
+      .order('created_at', { ascending: false })
 
-  const { data: quotes } = await query
+    if (['draft','sent','accepted','declined'].includes(status)) {
+      query = query.eq('status', status)
+    }
+    const { data } = await query
+    return data ?? []
+  }, [status])
+
+  if (loading) return <Loading />
 
   return (
     <>
@@ -49,7 +63,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: { sta
           quotes.map(q => {
             const lead = q.leads as unknown as { id: string; name: string; town: string } | null
             return (
-              <Link key={q.id} href={`/quotes/${q.id}`} className="list-row">
+              <Link key={q.id} href={quoteHref(q.id)} className="list-row">
                 <div className="flex-1">
                   <div className="font-medium text-sm">{q.quote_number}</div>
                   {lead && (

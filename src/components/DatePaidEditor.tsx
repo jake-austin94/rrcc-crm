@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
 
 export default function DatePaidEditor({ invoiceId, datePaid }: { invoiceId: string; datePaid: string | null }) {
@@ -9,6 +10,7 @@ export default function DatePaidEditor({ invoiceId, datePaid }: { invoiceId: str
   const [value, setValue] = useState(datePaid ?? '')
   const [saving, setSaving] = useState(false)
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
 
   const displayDate = datePaid
@@ -21,7 +23,7 @@ export default function DatePaidEditor({ invoiceId, datePaid }: { invoiceId: str
     await supabase.from('invoices').update({ date_paid: value }).eq('id', invoiceId)
     setSaving(false)
     setEditing(false)
-    router.refresh()
+    refresh()
   }
 
   if (!editing) {

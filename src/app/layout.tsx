@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
-import Nav from '@/components/Nav'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import AuthGate from '@/components/AuthGate'
 
 export const metadata: Metadata = {
   title: 'R&R CRM',
@@ -14,17 +13,11 @@ export const viewport: Viewport = {
   maximumScale: 1,
 }
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        {user && <Nav />}
-        <main className={user ? 'max-w-2xl mx-auto px-4 py-5' : ''}>
-          {children}
-        </main>
+        <AuthGate>{children}</AuthGate>
       </body>
     </html>
   )

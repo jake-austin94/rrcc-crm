@@ -1,10 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useRefresh } from '@/lib/data'
 import { createClient } from '@/lib/supabase'
+import { leadHref } from '@/lib/routes'
 
 export default function FollowUpForm({ leadId }: { leadId: string }) {
   const router = useRouter()
+  const refresh = useRefresh()
   const supabase = createClient()
   const [saving, setSaving] = useState(false)
   const [method, setMethod] = useState('Phone')
@@ -20,8 +23,8 @@ export default function FollowUpForm({ leadId }: { leadId: string }) {
     })
     // Update lead progress to Chased
     await supabase.from('leads').update({ progress: 'Chased' }).eq('id', leadId)
-    router.push(`/leads/${leadId}`)
-    router.refresh()
+    router.push(leadHref(leadId))
+    refresh()
   }
 
   return (

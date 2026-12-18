@@ -1,33 +1,88 @@
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+'use client'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { createClient, BASE } from '@/lib/supabase'
+import { useAsync, Loading } from '@/lib/data'
+import { quoteHref } from '@/lib/routes'
+import { leadHref } from '@/lib/routes'
 
-export default async function NewQuotePage({ searchParams }: { searchParams: { lead_id?: string } }) {
-  const supabase = await createServerSupabaseClient()
+export default function NewQuotePage() {
+  return <Suspense fallback={<Loading />}><NewQuote /></Suspense>
+}
 
-  const year = new Date().getFullYear()
-  const { data: lastQuote } = await supabase
-    .from('quotes')
-    .select('quote_number')
-    .like('quote_number', `RRC-${year}-%`)
-    .order('quote_number', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+type LeadInfo = { id: string; name: string; email: string | null; address: string | null; town: string | null; postcode: string | null }
 
-  let nextNum = 1
-  if (lastQuote?.quote_number) {
-    const parts = lastQuote.quote_number.split('-')
-    nextNum = parseInt(parts[parts.length - 1]) + 1
-  }
-  const quoteRef = `RRC-${year}-${String(nextNum).padStart(3, '0')}`
+function NewQuote() {
+  const router = useRouter()
+  const leadId = useSearchParams().get('lead_id') ?? ''
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
-  let lead: { id: string; name: string; email: string | null; address: string | null; town: string | null; postcode: string | null } | null = null
-  if (searchParams.lead_id) {
-    const { data } = await supabase
-      .from('leads')
-      .select('id, name, email, address, town, postcode')
-      .eq('id', searchParams.lead_id)
-      .single()
-    lead = data
+  const { data, loading } = useAsync(async () => {
+    const supabase = createClient()
+    const year = new Date().getFullYear()
+    const { data: lastQuote } = await supabase
+      .from('quotes')
+      .select('quote_number')
+      .like('quote_number', `RRC-${year}-%`)
+      .order('quote_number', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    let nextNum = 1
+    if (lastQuote?.quote_number) {
+      const parts = lastQuote.quote_number.split('-')
+      nextNum = parseInt(parts[parts.length - 1]) + 1
+    }
+    const quoteRef = `RRC-${year}-${String(nextNum).padStart(3, '0')}`
+
+    let lead: LeadInfo | null = null
+    if (leadId) {
+      const { data } = await supabase
+        .from('leads')
+        .select('id, name, email, address, town, postcode')
+        .eq('id', leadId)
+        .maybeSingle()
+      lead = data
+    }
+    return { quoteRef, lead }
+  }, [leadId])
+
+  if (loading || !data) return <Loading />
+  const { quoteRef, lead } = data
+
+  // Log the quote in the CRM (was the /api/quotes/create route)
+  async function saveQuote(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const quote_number = String(form.get('quote_number') ?? '').trim()
+    const notes = String(form.get('notes') ?? '')
+    const price = parseFloat(String(form.get('price') ?? ''))
+    const status = String(form.get('status') ?? '') || 'draft'
+    if (!quote_number) return setError('Enter a quote reference.')
+
+    setSaving(true); setError('')
+    const supabase = createClient()
+    const { data: q, error: qErr } = await supabase.from('quotes').insert({
+      lead_id: leadId || null,
+      quote_number,
+      status,
+      notes: notes || null,
+    }).select('id').single()
+    if (qErr || !q) { setSaving(false); return setError(qErr?.message ?? 'Could not save the quote.') }
+
+    // Store price as a single line item if provided
+    if (!isNaN(price) && price > 0) {
+      await supabase.from('quote_items').insert({
+        quote_id: q.id, service_type: 'custom', description: notes || 'Quote',
+        subdesc: '', pricing_type: 'flat', quantity: 1, unit_price: price,
+      })
+    }
+    // Move lead to Quoted
+    if (leadId) await supabase.from('leads').update({ progress: 'Quoted' }).eq('id', leadId)
+
+    router.push(quoteHref(q.id))
   }
 
   const urlParams = new URLSearchParams({ ref: quoteRef })
@@ -39,12 +94,12 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { l
     if (lead.postcode) urlParams.set('postcode', lead.postcode)
   }
 
-  const generatorUrl = `/quote-generator.html?${urlParams.toString()}`
+  const generatorUrl = `${BASE}/quote-generator.html?${urlParams.toString()}`
 
   return (
     <>
       <div className="flex items-center gap-3 mb-6">
-        <Link href={lead ? `/leads/${lead.id}` : '/quotes'} className="btn btn-outline btn-sm">← Back</Link>
+        <Link href={lead ? leadHref(lead.id) : '/quotes'} className="btn btn-outline btn-sm">← Back</Link>
         <h1 className="text-lg font-semibold">New Quote</h1>
         <span className="text-sm text-brand-mid ml-auto font-mono">{quoteRef}</span>
       </div>
@@ -65,8 +120,7 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { l
       <div className="card p-4">
         <div className="text-sm font-medium mb-1">Step 2 — Log it in the CRM</div>
         <p className="text-xs text-brand-mid mb-4">After downloading the PDF, save a record here so you can track it.</p>
-        <form action="/api/quotes/create" method="POST">
-          <input type="hidden" name="lead_id" value={searchParams.lead_id ?? ''} />
+        <form onSubmit={saveQuote}>
           <div className="grid grid-cols-2 gap-3">
             <div className="field">
               <label>Quote Reference</label>
@@ -90,8 +144,9 @@ export default async function NewQuotePage({ searchParams }: { searchParams: { l
             <label>Notes (optional)</label>
             <textarea name="notes" placeholder="Any notes…" rows={2} />
           </div>
-          <button type="submit" className="btn btn-primary w-full justify-center">
-            Save as Draft
+          {error && <p className="text-xs text-red-600 mb-3 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
+          <button type="submit" disabled={saving} className="btn btn-primary w-full justify-center">
+            {saving ? 'Saving…' : 'Save as Draft'}
           </button>
         </form>
       </div>

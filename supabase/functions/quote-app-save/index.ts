@@ -1,5 +1,10 @@
-import { createClient } from '@supabase/supabase-js'
-import { NextRequest, NextResponse } from 'next/server'
+// Supabase Edge Function: quote-app-save
+// Called by the standalone Quote App (and its "CRM" sync) to log quotes/invoices.
+// Replaces the old Next.js route /api/quote-app/save.
+//
+// Secrets (Supabase → Edge Functions → Secrets): QUOTE_APP_API_KEY
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -7,41 +12,53 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
 }
 
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS })
+function json(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) {
+  return new Response(JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  })
 }
 
-export async function POST(request: NextRequest) {
+Deno.serve(async (request: Request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, { status: 405, headers: CORS })
+
   // ── Auth ─────────────────────────────────────────────────────────────────
   const authHeader = request.headers.get('Authorization')
-  const expectedKey = process.env.QUOTE_APP_API_KEY
+  const expectedKey = Deno.env.get('QUOTE_APP_API_KEY')
   if (!expectedKey) {
-    return NextResponse.json(
-      { error: 'QUOTE_APP_API_KEY env var not set on server' },
-      { status: 500, headers: CORS }
-    )
+    return json({ error: 'QUOTE_APP_API_KEY secret not set' }, { status: 500, headers: CORS })
   }
   if (!authHeader || authHeader !== `Bearer ${expectedKey}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: CORS })
+    return json({ error: 'Unauthorized' }, { status: 401, headers: CORS })
   }
 
   // ── Supabase (service role — bypasses RLS) ────────────────────────────────
   const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   )
 
-  const body = await request.json()
+  let body: { type?: string; data?: Record<string, unknown> }
+  try { body = await request.json() } catch { return json({ error: 'Invalid JSON' }, { status: 400, headers: CORS }) }
   const { type, data } = body
 
-  if (type === 'quote') return saveQuote(supabase, data)
-  if (type === 'invoice') return saveInvoice(supabase, data)
-  if (type === 'ping') return NextResponse.json({ ok: true }, { headers: CORS })
+  if (type === 'quote' && data) return saveQuote(supabase, data)
+  if (type === 'invoice' && data) return saveInvoice(supabase, data)
+  if (type === 'ping') return json({ ok: true }, { headers: CORS })
 
-  return NextResponse.json({ error: 'Invalid type' }, { status: 400, headers: CORS })
-}
+  return json({ error: 'Invalid type' }, { status: 400, headers: CORS })
+})
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+
+type LeadInput = {
+  customerName: string
+  addr1?: string
+  addr2?: string
+  postcode?: string
+  customerEmail?: string
+}
 
 function parseDate(ddmmyy: string): string | null {
   // Convert DD/MM/YYYY → YYYY-MM-DD for Supabase
@@ -51,16 +68,10 @@ function parseDate(ddmmyy: string): string | null {
   return null
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// deno-lint-ignore no-explicit-any
 async function findOrCreateLead(
   supabase: any,
-  data: {
-    customerName: string
-    addr1?: string
-    addr2?: string
-    postcode?: string
-    customerEmail?: string
-  },
+  data: LeadInput,
   targetProgress: string
 ) {
   // Try to match by name + postcode (case-insensitive)
@@ -107,10 +118,10 @@ async function findOrCreateLead(
 
 // ── Quote save ─────────────────────────────────────────────────────────────
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// deno-lint-ignore no-explicit-any
 async function saveQuote(supabase: any, data: Record<string, unknown>) {
   try {
-    const lead = await findOrCreateLead(supabase, data as Parameters<typeof findOrCreateLead>[1], 'Quoted')
+    const lead = await findOrCreateLead(supabase, data as unknown as LeadInput, 'Quoted')
 
     // Duplicate check
     const { data: existing } = await supabase
@@ -120,7 +131,7 @@ async function saveQuote(supabase: any, data: Record<string, unknown>) {
       .maybeSingle()
 
     if (existing?.id) {
-      return NextResponse.json(
+      return json(
         { success: true, lead_id: lead.id, quote_id: existing.id, duplicate: true },
         { headers: CORS }
       )
@@ -162,22 +173,22 @@ async function saveQuote(supabase: any, data: Record<string, unknown>) {
       await supabase.from('quote_items').insert(itemRows)
     }
 
-    return NextResponse.json(
+    return json(
       { success: true, lead_id: lead.id, quote_id: quote.id, lead_created: lead.created },
       { headers: CORS }
     )
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    return NextResponse.json({ error: msg }, { status: 500, headers: CORS })
+    return json({ error: msg }, { status: 500, headers: CORS })
   }
 }
 
 // ── Invoice save ────────────────────────────────────────────────────────────
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// deno-lint-ignore no-explicit-any
 async function saveInvoice(supabase: any, data: Record<string, unknown>) {
   try {
-    const lead = await findOrCreateLead(supabase, data as Parameters<typeof findOrCreateLead>[1], 'Invoiced')
+    const lead = await findOrCreateLead(supabase, data as unknown as LeadInput, 'Invoiced')
 
     // Duplicate check
     const { data: existing } = await supabase
@@ -187,7 +198,7 @@ async function saveInvoice(supabase: any, data: Record<string, unknown>) {
       .maybeSingle()
 
     if (existing?.id) {
-      return NextResponse.json(
+      return json(
         { success: true, lead_id: lead.id, invoice_id: existing.id, duplicate: true },
         { headers: CORS }
       )
@@ -224,12 +235,12 @@ async function saveInvoice(supabase: any, data: Record<string, unknown>) {
 
     if (iErr) throw new Error(`Invoice insert failed: ${iErr.message}`)
 
-    return NextResponse.json(
+    return json(
       { success: true, lead_id: lead.id, invoice_id: invoice.id, lead_created: lead.created },
       { headers: CORS }
     )
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
-    return NextResponse.json({ error: msg }, { status: 500, headers: CORS })
+    return json({ error: msg }, { status: 500, headers: CORS })
   }
 }
