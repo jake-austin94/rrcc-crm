@@ -20,9 +20,8 @@ Supabase provides the database, login, and two Edge Functions for the Wix form a
 ## Step 2 — Deploy to GitHub Pages
 
 1. Repo → **Settings → Pages** → Source: **GitHub Actions**
-2. Repo → **Settings → Secrets and variables → Actions** → add:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+2. The Supabase URL and the public anon key are set in `.github/workflows/deploy.yml`
+   (they are public by design — row-level security protects the data).
 3. Push to `main` — `.github/workflows/deploy.yml` builds and publishes automatically.
 
 ---
