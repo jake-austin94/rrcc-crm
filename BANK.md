@@ -25,12 +25,11 @@ The Money pages read the Roof & Render Starling account, match payments to invoi
 
 ## Go live
 
+0. **Close sign-ups.** In Supabase > Authentication > Sign In / Providers, "Allow new users to sign up" must be off. The customer and invoice tables open to any signed-in user.
 1. **Back up.** Export the CRM database first. The free Supabase plan keeps no backups.
 2. **Database.** Run the migration. It makes the existing CRM login the owner; check `crm_owners` holds exactly one row, the right one.
 3. **Function.** Deploy `supabase/functions/bank` with JWT checking **off** (`verify_jwt: false`). It checks every caller itself.
-4. **Website.** `npm ci`, then build with `NEXT_PUBLIC_APP_BASE=""` and the two public Supabase values from `.github/workflows/deploy.yml`, and publish `out/` to Cloudflare using `wrangler.jsonc`. Add the new address to Supabase > Authentication > URL Configuration.
-   - GitHub Pages needs a paid GitHub plan while this repository is private, and its one deploy failed because there was no `package-lock.json`.
-   - The old Netlify site still works and is the one in daily use. Leave it up until nothing calls its `/api` addresses.
+4. **Website.** Merge this branch into `main`. GitHub Pages publishes it by itself.
 5. **Starling key.** At developer.starlingbank.com, Personal Access, make a token with only `account:read`, `account-list:read`, `balance:read` and `transaction:read`. Paste it into Money > Bank connection.
 6. **Hourly check.** Run the SQL below.
 7. **Email.** In n8n, connect the Roof & Render Gmail, and choose it on all three Gmail steps: n8n fills in the foner inbox by itself. Switch those steps on. Add a Header Auth credential named `x-job-key` holding `bank_job_key` from Vault, and choose it on the three CRM steps. Run once by hand, then publish.
