@@ -12,6 +12,12 @@ import { RefreshProvider } from '@/lib/data'
 const PUBLIC_PATHS = ['/login', '/auth/callback']
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
+  const pathname = (usePathname() ?? '/').replace(/\/$/, '')
+  if (pathname === '/demo') return <>{children}</>
+  return <AuthenticatedGate>{children}</AuthenticatedGate>
+}
+
+function AuthenticatedGate({ children }: { children: React.ReactNode }) {
   const pathname = (usePathname() ?? '/').replace(/\/$/, '') || '/'
   const router = useRouter()
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -44,8 +50,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <RefreshProvider>
-      <Nav />
-      <main className="max-w-2xl mx-auto px-4 py-5">{children}</main>
+      <div className="workspace-shell">
+        <Nav />
+        <main className="workspace-main">{children}</main>
+      </div>
     </RefreshProvider>
   )
 }
