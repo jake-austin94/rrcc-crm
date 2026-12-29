@@ -16,7 +16,7 @@ export default function PeriodSelect({ current }: { current: string }) {
   return (
     <select
       value={current}
-      onChange={e => router.push(`/?period=${e.target.value}`)}
+      onChange={e => router.push(`/overview?period=${e.target.value}`)}
       className="text-xs border border-brand-border rounded-lg px-2.5 py-1.5 bg-white text-brand-dark
                  appearance-none focus:outline-none focus:border-teal focus:ring-2 focus:ring-teal/10
                  cursor-pointer transition-colors"
