@@ -6,15 +6,15 @@ const config: Config = {
     extend: {
       colors: {
         teal: {
-          DEFAULT: '#2196C4',
-          light: '#e8f4fa',
-          dark: '#1a7aaa',
+          DEFAULT: '#1A64E8',
+          light: '#E7EFFD',
+          dark: '#1A5FE0',
         },
         brand: {
-          dark: '#1a1a2e',
-          mid: '#4a4a5a',
-          light: '#f8f9fc',
-          border: '#dde3ed',
+          dark: '#0A1730',
+          mid: '#44506A',
+          light: '#F3F5F9',
+          border: '#DCE1EA',
         },
       },
       fontFamily: {
