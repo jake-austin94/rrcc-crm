@@ -14,12 +14,15 @@ export default function InvoiceForm({
   quotes: initialQuotes,
   preselectedLeadId,
   preselectedQuoteId,
+  payment,
 }: {
   invoiceNumber: string
   leads: Lead[]
   quotes: Quote[]
   preselectedLeadId: string
   preselectedQuoteId: string
+  /** A bank payment that had no invoice. The new invoice is matched to it straight away. */
+  payment?: { tx: string; price: string }
 }) {
   const router = useRouter()
   const refresh = useRefresh()
@@ -73,7 +76,12 @@ export default function InvoiceForm({
       } else if (leadId) {
         await supabase.from('leads').update({ progress: 'Invoiced' }).eq('id', leadId)
       }
-      router.push(invoiceHref(data.id))
+      if (payment) {
+        await supabase.rpc('bank_match', { p_tx: payment.tx, p_invoice: data.id, p_already_counted: false })
+        router.push('/money/in')
+      } else {
+        router.push(invoiceHref(data.id))
+      }
       refresh()
     }
   }
@@ -117,7 +125,7 @@ export default function InvoiceForm({
         <div className="grid grid-cols-2 gap-3">
           <div className="field mb-0">
             <label>Price (£)</label>
-            <input name="price" type="number" step="0.01" min="0" placeholder="0.00" required />
+            <input name="price" type="number" step="0.01" min="0" placeholder="0.00" defaultValue={payment?.price} required />
           </div>
           <div className="field mb-0">
             <label>Tip (£)</label>
@@ -129,7 +137,8 @@ export default function InvoiceForm({
       <div className="card p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="text-xs font-semibold uppercase tracking-widest text-teal">Payment</div>
-          <label className="flex items-center gap-2 cursor-pointer">
+          {payment && <span className="text-xs text-brand-mid">Marked paid from the bank payment</span>}
+          <label className={payment ? 'hidden' : 'flex items-center gap-2 cursor-pointer'}>
             <input
               type="checkbox"
               checked={isPaid}

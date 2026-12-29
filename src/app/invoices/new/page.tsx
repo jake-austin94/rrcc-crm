@@ -15,6 +15,7 @@ function NewInvoice() {
   const sp = useSearchParams()
   const leadId  = sp.get('lead_id') ?? ''
   const quoteId = sp.get('quote_id') ?? ''
+  const tx      = sp.get('tx') ?? ''
 
   const { data, loading } = useAsync(async () => {
     const supabase = createClient()
@@ -65,6 +66,7 @@ function NewInvoice() {
         quotes={quotes}
         preselectedLeadId={leadId}
         preselectedQuoteId={quoteId}
+        payment={tx ? { tx, price: sp.get('price') ?? '' } : undefined}
       />
     </>
   )

@@ -49,6 +49,7 @@ export default function Nav() {
           {navLink('/leads', '👥', 'Leads')}
           {navLink('/quotes', '📄', 'Quotes')}
           {navLink('/invoices', '💷', 'Invoices')}
+          {navLink('/money', '🏦', 'Money')}
           {navLink('/follow-ups', '📬', 'Follow-ups')}
           {navLink('/analytics', '📊', 'Analytics')}
         </div>
