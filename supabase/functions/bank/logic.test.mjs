@@ -79,3 +79,9 @@ test('only read keys are accepted', () => {
   assert.match(keyProblem(undefined), /didn't say/)
 })
 test('only pounds are read', () => assert.equal(toRow({ amount: { currency: 'EUR', minorUnits: 1 }, direction: 'IN' }), null))
+
+test('an old payment never pays off a later invoice', () => {
+  const later = inv({ invoice_date: '2027-01-10' })
+  assert.deepEqual(decide(pay({ occurred_at: '2025-06-01T10:00:00Z' }), [later]), { action: 'review', suggestions: [] })
+  assert.equal(decide(pay({ occurred_at: '2026-12-20T10:00:00Z' }), [later]).action, 'match')
+})

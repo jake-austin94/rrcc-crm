@@ -2,7 +2,7 @@
 
 The Money pages read the Roof & Render Starling account, match payments to invoices, and keep a receipt for each expense.
 
-**Nothing on this page is live until the go-live steps have been done.**
+**Live since 29 December 2026**, apart from the email step (7).
 
 ## How it works
 

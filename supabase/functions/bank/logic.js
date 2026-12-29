@@ -31,7 +31,7 @@ const NOT_CUSTOMER = new Set(['INTERNAL_TRANSFER', 'INTEREST_PAYMENT', 'INTEREST
 
 /**
  * What to do with money coming in.
- * invoices: [{id, invoice_number, customer, price, tip, total_paid, status, date_paid, linked}]
+ * invoices: [{id, invoice_number, customer, price, tip, total_paid, status, date_paid, invoice_date, linked}]
  * Only acts by itself when the amount AND the name or invoice number agree, and only one invoice fits.
  */
 export function decidePayment(tx, invoices, connectedAt) {
@@ -46,7 +46,9 @@ export function decidePayment(tx, invoices, connectedAt) {
   // part-paid invoice, so those are always asked about.
   const old = new Date(tx.occurred_at) < new Date(connectedAt)
   const open = seen.filter(c => c.inv.status !== 'paid')
-  const fits = open.filter(c => owed(c.inv) === tx.amount_pence && (c.num || c.name))
+  // A regular customer pays the same amount again and again, so a payment well before the invoice was for an earlier job.
+  const inTime = c => !c.inv.invoice_date || new Date(c.inv.invoice_date) - new Date(tx.occurred_at) <= 31 * DAY
+  const fits = open.filter(c => owed(c.inv) === tx.amount_pence && (c.num || c.name) && inTime(c))
   const hit = only(fits)
   if (hit && !(old && pence(hit.inv.total_paid) > 0)) return { action: 'match', invoice: hit.inv.id, alreadyCounted: false }
 
@@ -59,7 +61,7 @@ export function decidePayment(tx, invoices, connectedAt) {
   }
 
   const rank = c => (c.num ? 4 : 0) + (c.name ? 2 : 0) + (owed(c.inv) === tx.amount_pence ? 1 : 0)
-  const suggestions = open.filter(c => rank(c) > 0).sort((a, b) => rank(b) - rank(a)).slice(0, 4).map(c => c.inv.id)
+  const suggestions = open.filter(c => rank(c) > 0 && inTime(c)).sort((a, b) => rank(b) - rank(a)).slice(0, 4).map(c => c.inv.id)
   return { action: 'review', suggestions }
 }
 

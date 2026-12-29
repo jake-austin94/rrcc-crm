@@ -47,9 +47,11 @@ async function sameText(a, b) {
 }
 
 // Only ever GETs: there is no code here that could move money, whatever the key allowed.
-async function starling(fetch, token, path) {
+async function starling(fetch, token, path, tries = 3) {
   const r = await fetch(STARLING + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } })
+  if (r.status === 429 && tries > 1) { await new Promise(done => setTimeout(done, 2000)); return starling(fetch, token, path, tries - 1) }
   if (r.status === 401 || r.status === 403) throw new Problem("Starling didn't accept the key. It may have been deleted, so make a new one and connect again.")
+  if (!r.ok) console.error('starling:', r.status, path.split('?')[0].split('/').pop(), (await r.text()).slice(0, 300))
   if (!r.ok) throw new Problem(`Starling isn't answering properly (${r.status}). It will try again next time.`, 502)
   return r.json()
 }
@@ -87,18 +89,32 @@ async function disconnect({ db }) {
   return { ok: true }
 }
 
+/** Starling refuses more than about a year in one go (QUERY_EXCEEDING_MAX_TIME_RANGE), so older history is read in pieces. */
+async function readFeed(fetch, token, conn, since, now) {
+  const feed = `/feed/account/${conn.account_uid}/category/${conn.category_uid}`, items = new Map()
+  const add = r => (r.feedItems ?? []).forEach(i => items.set(i.feedItemUid, i))
+  while (now - since > PIECE) {
+    const to = new Date(since.getTime() + PIECE)
+    add(await starling(fetch, token, `${feed}/transactions-between?minTransactionTimestamp=${since.toISOString()}&maxTransactionTimestamp=${to.toISOString()}`))
+    since = to
+  }
+  // changesSince also brings back older payments that have since settled or been reversed.
+  add(await starling(fetch, token, `${feed}?changesSince=${since.toISOString()}`))
+  return [...items.values()]
+}
+const PIECE = 300 * 86400000
+
 export async function sync({ db, fetch }) {
   const conn = must(await db.from('bank_connection').select('*'))[0]
   const token = must(await db.rpc('bank_secret', { p_name: 'starling_token' }))
   if (!conn || !token) throw new Problem("Starling isn't connected yet.")
   const began = new Date()
   try {
-    // changesSince also brings back older payments that have since settled or been reversed. An hour's overlap loses nothing.
+    // An hour's overlap loses nothing.
     const since = conn.synced_to ? new Date(new Date(conn.synced_to) - 3600000) : new Date(conn.start_from + 'T00:00:00Z')
-    const { feedItems = [] } = await starling(fetch, token,
-      `/feed/account/${conn.account_uid}/category/${conn.category_uid}?changesSince=${since.toISOString()}`)
+    const feedItems = await readFeed(fetch, token, conn, since, began)
     const rows = feedItems.filter(i => new Date(i.transactionTime) >= new Date(conn.start_from + 'T00:00:00Z')).map(i => [i, toRow(i)]).filter(([, r]) => r)
-    for (const [item, row] of rows) await saveItem(db, item, row)
+    await saveItems(db, rows)
     const done = await matchPayments(db, conn)
     const receipts = await matchReceipts(db)
     must(await db.from('bank_connection').update({ synced_to: began.toISOString(), last_sync_at: new Date().toISOString(), last_error: null }).eq('id', true))
@@ -109,29 +125,36 @@ export async function sync({ db, fetch }) {
   }
 }
 
-async function saveItem(db, item, row) {
-  const had = must(await db.from('bank_transactions').select('id, state, direction').eq('feed_uid', row.feed_uid))[0]
+const pieces = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n))
+
+async function saveItems(db, rows) {
+  const had = new Map()
+  for (const some of pieces(rows, 100))
+    for (const t of must(await db.from('bank_transactions').select('id, feed_uid, state').in('feed_uid', some.map(([, r]) => r.feed_uid)))) had.set(t.feed_uid, t)
+  // New ones go in together: years of history one at a time would run out of time.
+  const fresh = rows.filter(([, r]) => !had.has(r.feed_uid) && moved(r.bank_status))
+    .map(([item, r]) => ({ ...r, ...(r.direction === 'IN' ? { state: 'review', expense_type: null, business: 'roof_render' } : describeExpense(item)) }))
+  for (const some of pieces(fresh, 200)) must(await db.from('bank_transactions').upsert(some, { onConflict: 'feed_uid', ignoreDuplicates: true }))
+  for (const [, row] of rows) if (had.has(row.feed_uid)) await updateItem(db, had.get(row.feed_uid), row)
+}
+
+async function updateItem(db, had, row) {
   if (!moved(row.bank_status)) {
     // Declined, cancelled or taken back. Undo anything it was used for, then drop it.
-    if (!had) return
     if (had.state === 'matched') must(await db.rpc('bank_unmatch', { p_tx: had.id }))
     must(await db.from('bank_transactions').delete().eq('id', had.id))
     return
   }
-  if (had) {
-    // Card payments can settle at a different amount. A matched payment keeps what it was matched at.
-    const { amount_pence, occurred_at, bank_status, counterparty, reference } = row
-    must(await db.from('bank_transactions').update(had.state === 'matched' ? { bank_status } : { amount_pence, occurred_at, bank_status, counterparty, reference }).eq('id', had.id))
-  } else {
-    must(await db.from('bank_transactions').insert({ ...row, ...(row.direction === 'IN' ? { state: 'review' } : describeExpense(item)) }))
-  }
+  // Card payments can settle at a different amount. A matched payment keeps what it was matched at.
+  const { amount_pence, occurred_at, bank_status, counterparty, reference } = row
+  must(await db.from('bank_transactions').update(had.state === 'matched' ? { bank_status } : { amount_pence, occurred_at, bank_status, counterparty, reference }).eq('id', had.id))
 }
 
 async function matchPayments(db, conn) {
   const waiting = must(await db.from('bank_transactions').select('*').eq('direction', 'IN').eq('state', 'review').eq('bank_status', 'SETTLED').order('occurred_at', { ascending: true }))
   if (!waiting.length) return 0
   const [inv, leads, links] = await Promise.all([
-    db.from('invoices').select('id, lead_id, invoice_number, price, tip, total_paid, status, date_paid'),
+    db.from('invoices').select('id, lead_id, invoice_number, price, tip, total_paid, status, date_paid, invoice_date'),
     db.from('leads').select('id, name'), db.from('invoice_payments').select('invoice_id')]).then(a => a.map(must))
   const names = new Map(leads.map(l => [l.id, l.name])), linked = new Set(links.map(l => l.invoice_id))
   const invoices = inv.map(i => ({ ...i, customer: names.get(i.lead_id), linked: linked.has(i.id) }))
@@ -145,7 +168,7 @@ async function matchPayments(db, conn) {
       i.linked = true
       if (!d.alreadyCounted) { i.total_paid = Number(i.total_paid ?? 0) + tx.amount_pence / 100; i.status = 'paid'; i.date_paid = tx.occurred_at.slice(0, 10) }
       n++
-    } else {
+    } else if (d.action !== 'review' || String(d.suggestions) !== String(tx.suggestions)) {
       must(await db.from('bank_transactions').update(d.action === 'review' || tx.hands_off ? { suggestions: d.suggestions ?? [] } : { state: 'not_customer' }).eq('id', tx.id))
     }
   }
